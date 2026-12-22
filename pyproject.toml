@@ -24,10 +24,10 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/jdanjohnson/contexify"
-Documentation = "https://github.com/jdanjohnson/contexify/tree/HEAD/docs"
-Issues = "https://github.com/jdanjohnson/contexify/issues"
-Changelog = "https://github.com/jdanjohnson/contexify/blob/HEAD/CHANGELOG.md"
+Homepage = "https://github.com/jdanjohnson/Contexify"
+Documentation = "https://github.com/jdanjohnson/Contexify/tree/HEAD/docs"
+Issues = "https://github.com/jdanjohnson/Contexify/issues"
+Changelog = "https://github.com/jdanjohnson/Contexify/blob/HEAD/CHANGELOG.md"
 
 [project.optional-dependencies]
 search = ["model2vec>=0.4,<1", "numpy>=1.24"]

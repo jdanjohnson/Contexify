@@ -4,7 +4,7 @@ Contexify is currently in the 0.1 series. Security fixes target the latest relea
 
 ## Report a vulnerability privately
 
-Use [GitHub private vulnerability reporting](https://github.com/jdanjohnson/contexify/security/advisories/new). If private reporting is unavailable, contact a maintainer privately through their GitHub profile to arrange a channel before sharing details. Do not file a public issue with vulnerability details.
+Use [GitHub private vulnerability reporting](https://github.com/jdanjohnson/Contexify/security/advisories/new). If private reporting is unavailable, contact a maintainer privately through their GitHub profile to arrange a channel before sharing details. Do not file a public issue with vulnerability details.
 
 Include the affected version, prerequisites, impact, and steps using fictional data. Do not include credentials, original inboxes, calendars, or workspace files. Coordinate public disclosure with the maintainers.
 

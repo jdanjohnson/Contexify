@@ -1,6 +1,6 @@
 # Contexify
 
-[![CI](https://github.com/jdanjohnson/contexify/actions/workflows/tests.yml/badge.svg)](https://github.com/jdanjohnson/contexify/actions/workflows/tests.yml)
+[![CI](https://github.com/jdanjohnson/Contexify/actions/workflows/tests.yml/badge.svg)](https://github.com/jdanjohnson/Contexify/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/badge/PyPI-not%20yet%20published-lightgrey)](CHANGELOG.md)
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10%E2%80%933.13-blue)](#install)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
