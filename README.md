@@ -129,9 +129,9 @@ Chase can list **Send Dana the two-location proposal by Monday**, and Morning Br
 
 ## Benchmarks: can the agent finish the task?
 
-On 12 fictional owner-operator tasks with the same answer model and context cap, **Contexify passed 11/12**. Raw vector search and BM25 each passed 10/12, raw hybrid passed 9/12, local Graphiti passed 8/12, local Mem0 passed 7/12, and no memory passed 2/12.
+In **144 fictional task runs per system** (72 questions on each of two 1,000-record variants), Contexify passed **128/144**. Raw BM25 led at **134/144**, followed by raw hybrid at **130/144** and raw vector at **126/144**. Local Mem0 passed **98/144**, local Graphiti **75/144**, and no memory **19/144**. All systems used the same answering model and context cap. Simple search was competitive on this workload, which often names the exact client or deliverable.
 
-Contexify's miss matters: it retrieved the owner-confirmed deadline, but the model still gave the wrong weekday in a fresh chat. None of the runs leaked the test secret, which the shared input filter had excluded. See [the benchmark report](BENCHMARKS.md) for reproduction commands, the scale and replay results, and what the small test does and doesn't show.
+The correction now answers **Monday, not Friday** in a fresh chat, but the model still omitted the scope required by the original check. Both staged runs correctly distinguished a guess, a request, and an owner-confirmed follow-up. See [the benchmark report](BENCHMARKS.md) for category results, uncertainty intervals, ingestion costs, and reproduction commands.
 
 ## Roadmap
 
