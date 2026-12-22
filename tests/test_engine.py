@@ -7,13 +7,75 @@ import unittest
 
 from contexify.memory import Observation, Source, Touch, materialize, relationships, visible_sources
 from contexify.search import Document, Index, Lesson, chunks, match_lessons
-from contexify.workspace import check_freshness, documents, rebuild
+from contexify.workspace import build, check_freshness, documents, rebuild
 
 
 TODAY = date(2030, 5, 20)
 
 
 class EngineTest(unittest.TestCase):
+    def test_identity_split_and_assignment_override_repeated_import(self):
+        sources = [Source("old", "initial", "2030-03-01", "note"),
+                   Source("merge", "merge", "2030-03-02", "owner"),
+                   Source("split", "split", "2030-04-01", "owner"),
+                   Source("copy", "repeat", "2030-05-01", "note")]
+        observations = [
+            Observation("Inspection", "performed by", "Dana Lee", "old"),
+            Observation("Dana Leigh", "same person", "Dana Lee", "merge", "identity", True),
+            Observation("Dana Leigh", "different people", "Dana Lee", "split", "identity", True),
+            Observation("Inspection", "performed by", "Dana Leigh", "split", direct=True),
+            Observation("Dana Leigh", "same person", "Dana Lee", "copy", "identity", True),
+            Observation("Inspection", "performed by", "Dana Lee", "copy"),
+        ]
+        touches = [Touch("Dana Lee", "old", "hello", "email", "in"),
+                   Touch("Dana Leigh", "old", "hello", "email", "in")]
+        data = {"sources": sources, "observations": observations, "touches": touches}
+
+        def view(day):
+            return build({key: [asdict(item) for item in values] for key, values in data.items()}, as_of=day)
+
+        self.assertEqual(len(view(date(2030, 3, 20))["relationships"]), 1)
+        current = view(TODAY)
+        self.assertEqual({r["person"] for r in current["relationships"]}, {"Dana Lee", "Dana Leigh"})
+        assigned = [(r["value"], r["state"]) for r in current["claims"] if r["subject"] == "Inspection"]
+        self.assertEqual(dict(assigned), {"Dana Lee": "superseded", "Dana Leigh": "confirmed"})
+        self.assertTrue(any("different people" in doc.text for doc in documents(current)))
+        data = {key: list(reversed(rows)) for key, rows in data.items()}
+        self.assertEqual(view(TODAY), current)
+
+    def test_current_relationship_and_delivery_status_follow_checkpoint(self):
+        sources = [Source("email", "old", "2030-03-01", "email"),
+                   Source("call", "recent", "2030-05-17", "meeting"),
+                   Source("complete", "done", "2030-05-18", "email"),
+                   Source("crm", "client", "2030-03-03", "note"),
+                   Source("owner", "internal", "2030-04-01", "owner"),
+                   Source("import", "client", "2030-05-19", "note")]
+        observations = [
+            Observation("Dana", "inventory status", "inventory promised", "email", "commitment", True, status="open"),
+            Observation("Dana", "inventory status", "inventory delivered", "complete", "commitment", True,
+                        status="completed"),
+            Observation("Dana", "relationship type", "client", "crm", direct=True),
+            Observation("Dana", "relationship type", "internal team", "owner", direct=True),
+            Observation("Dana", "relationship type", "client", "import", direct=True),
+        ]
+        touches = [Touch("Dana", "email", "hello", "email", "in"),
+                   Touch("Dana", "call", "hello", "phone", "meeting")]
+        data = {k: list(map(asdict, v)) for k, v in
+                (("sources", sources), ("observations", observations), ("touches", touches))}
+        cooling = next(documents(build(data, as_of=date(2030, 4, 20))))
+        self.assertIn("Cooling", cooling.text)
+        current = build(data, as_of=TODAY)
+        latest = next(documents(current))
+        self.assertIn("internal team", latest.text)
+        self.assertIn("last 21 days: phone", latest.text)
+        self.assertEqual(set(latest.sources), {"call", "owner"})
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            rebuild(workspace, data, as_of=TODAY)
+            pack = (workspace / "exports/context.md").read_text()
+            self.assertIn("inventory delivered", pack)
+            self.assertNotIn("inventory promised", pack)
+            self.assertNotIn("inventory", (workspace / "artifacts/open-follow-ups.md").read_text())
     def test_duplicate_flood_is_not_independent(self):
         base = Source("base", "Dana might want a new website", "2030-05-15", "meeting")
         copies = [Source(f"copy-{i}", f"Forward #{i}", "2030-05-16", "email", copy_of=base.id)

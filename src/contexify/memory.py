@@ -1,7 +1,7 @@
 """Materialize claims and relationships from skill-proposed observations."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from math import exp
@@ -42,6 +42,7 @@ class Observation:
     kind: str = "fact"
     direct: bool = False
     expires: str | None = None
+    status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,53 @@ def visible_sources(sources, *, allowed=(), forgotten=()):
     return visible, roots
 
 
+def resolve_identities(sources, observations, touches, *, as_of):
+    records = [obs for obs in observations if obs.kind == "identity"
+               and obs.source in sources and not sources[obs.source].copy_of
+               and sources[obs.source].kind == "owner" and obs.direct
+               and utc(sources[obs.source].observed).date() <= as_of
+               and obs.field in {"same person", "different people"}]
+    key = normalized
+    parent, display, decisions = {}, {}, {}
+    for name in sorted({obs.subject for obs in observations if obs.kind != "identity"} |
+                       {name for touch in touches for name in (touch.person, *touch.others)}):
+        display.setdefault(key(name), name)
+
+    def root(name):
+        while name in parent:
+            name = parent[name]
+        return name
+
+    for obs in sorted(records, key=lambda r: (utc(sources[r.source].observed), r.source,
+                                               r.field == "different people", r.subject, r.value)):
+        pair = frozenset((key(obs.subject), key(obs.value)))
+        if len(pair) == 2:
+            decisions[pair] = obs
+    splits = {pair for pair, obs in decisions.items() if obs.field == "different people"}
+    for obs in sorted(decisions.values(), key=lambda r: (utc(sources[r.source].observed),
+                                                         r.source, r.subject, r.value), reverse=True):
+        if obs.field != "same person":
+            continue
+        left, right = root(key(obs.subject)), root(key(obs.value))
+        if left == right or any({root(a) for a in pair} == {left, right} for pair in splits):
+            continue
+        parent[left] = right
+        display[right] = obs.value
+
+    def canonical(name):
+        return display.get(root(key(name)), name)
+
+    corrected = [replace(obs, subject=canonical(obs.subject))
+                 for obs in observations if obs.kind != "identity"]
+    for obs in decisions.values():
+        if obs.field == "different people":
+            corrected.append(replace(obs, subject=canonical(obs.subject), value=canonical(obs.value),
+                                     kind="fact"))
+    return corrected, [replace(touch, person=canonical(touch.person),
+                               others=tuple(canonical(other) for other in touch.others))
+                       for touch in touches]
+
+
 def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=()):
     sources, roots = visible_sources(sources, allowed=allowed, forgotten=forgotten)
     observations = [
@@ -116,7 +164,7 @@ def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=())
         for _, records in sorted(candidates.items()):
             records = sorted(
                 records, key=lambda o: (utc(sources[o.source].observed), o.source,
-                                        o.value, o.kind, o.direct, o.expires or "")
+                                        o.value, o.kind, o.direct, o.expires or "", o.status or "")
             )
             owner = [o for o in records if o.direct and sources[o.source].kind == "owner"]
             latest = (owner or records)[-1]
@@ -138,11 +186,18 @@ def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=())
                 "sources": sorted(set(evidence.values()) | {latest.source}),
                 "last_seen": utc(sources[latest.source].observed).date().isoformat(),
                 "expires": expiry.isoformat() if expiry else None,
+                "status": latest.status,
             })
         if owner_choices:
             current = max(owner_choices)[2]
             for row in rows:
                 if row["value"] != current:
+                    row["state"] = "superseded"
+        elif any(o.direct and o.status for records in candidates.values() for o in records):
+            current = max((o for records in candidates.values() for o in records if o.direct and o.status),
+                          key=lambda o: (utc(sources[o.source].observed), o.source, o.value))
+            for row in rows:
+                if normalized(row["value"]) != normalized(current.value):
                     row["state"] = "superseded"
         elif sum(row["state"] != "stale" for row in rows) > 1:
             for row in rows:
@@ -190,9 +245,15 @@ def relationships(sources, touches, *, as_of: date, overrides=None, allowed=(), 
     for person, items in sorted(grouped.items()):
         strength = score(items, as_of)
         history = score([(day, t) for day, t in items if day <= earlier], earlier)
+        recent = [(day, t) for day, t in items if (as_of - day).days <= 21]
+        last = max(day for day, _ in items)
         result.append({
             "person": person, "strength": strength, "trend_90d": strength - history,
-            "last_touch": max(day for day, _ in items).isoformat(),
+            "last_touch": last.isoformat(),
+            "days_since_touch": (as_of - last).days,
+            "recent_channels": sorted({t.channel for _, t in recent}),
+            "recent_sources": sorted({t.source for _, t in recent} |
+                                     {t.source for day, t in items if day == last}),
             "count": len(items), "channels": dict(sorted(Counter(t.channel for _, t in items).items())),
             "co_attendees": sorted({other for _, t in items for other in t.others if other != person}),
             "sources": sorted(t.source for _, t in items),

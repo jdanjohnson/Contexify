@@ -28,9 +28,8 @@ SYSTEM = (
     "give the owner-confirmed value. When correcting a follow-up, give its current due date and "
     "confirmed scope together if both are available. For dates, copy the exact ISO date and only use a weekday "
     "when the current evidence explicitly pairs it with that date. Don't echo the question's weekday. "
-    "Return JSON with answer (string) and citations "
-    "(a list of exact source IDs supplied with the relevant memory)."
 )
+PROSE = "Return JSON with answer (string) and citations (a list of exact source IDs supplied with the relevant memory)."
 
 LIMIT = 8
 CONTEXT_BYTES = 3_200
@@ -147,10 +146,14 @@ def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times
         task, docs, retrieval_ms = item
         context, included = bounded_context(docs)
         prompt = f"Date: {as_of}\nQuestion: {task['query']}\n\nMemory:\n{context}"
-        system = SYSTEM
+        answer_path = path / "answer" / name / f"{task['id']}.json"
         if trace_sources is not None:
-            system += " Attach exact source IDs in square brackets next to each factual assertion in answer."
-        result = cached_call(path / "answer" / name / f"{task['id']}.json", model, system, prompt, max_tokens=500)
+            from .answers import structured_answer
+
+            packed = {source for doc in included for source in doc.sources}
+            result = structured_answer(answer_path, model, SYSTEM, prompt, packed)
+        else:
+            result = cached_call(answer_path, model, SYSTEM + PROSE, prompt, max_tokens=500)
         row = {
             "task": task["id"], "retrieval_ms": retrieval_ms, "response": result,
             "category": task.get("category", "uncategorized"), "case": task.get("case", task["id"]),
@@ -160,9 +163,11 @@ def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times
         if trace_sources is not None:
             from .trace import trace_answer
 
-            packed = {source for doc in included for source in doc.sources}
             trace, judge = trace_answer(path / "judge" / name / f"{task['id']}.json", model, task,
                                        row, trace_sources, packed, as_of)
+            if result["format_invalid"]:
+                row.update({"pass": False, "grounded_pass": False})
+                trace["semantic_pass"] = False
             row.update(trace, judge=judge, suite=task["suite"])
         return row
 

@@ -14,6 +14,12 @@ API_BASE = "https://openrouter.ai/api/v1"
 ASSETS = Path(__file__).resolve().parents[1] / "agent-assets"
 
 
+class InvalidCompletion(ValueError):
+    def __init__(self, message, response):
+        super().__init__(message)
+        self.response = response
+
+
 def call(model, system, user, *, max_tokens, schema=None):
     response_format = {"type": "json_object"} if schema is None else {
         "type": "json_schema", "json_schema": {"name": "skill_proposals", "strict": True, "schema": schema},
@@ -40,13 +46,16 @@ def call(model, system, user, *, max_tokens, schema=None):
             if attempt == 2:
                 raise RuntimeError(f"OpenRouter request failed: {type(error).__name__}") from None
         sleep(2 ** attempt)
+    response = {"usage": data.get("usage", {}), "seconds": perf_counter() - t0}
     if not data.get("choices"):
-        raise RuntimeError("OpenRouter returned no completion")
+        raise InvalidCompletion("OpenRouter returned no completion", response)
     result = data["choices"][0]
     if result.get("finish_reason") not in {"stop", None} or not result["message"].get("content"):
-        raise RuntimeError(f"Unexpected completion state: {result.get('finish_reason')}")
-    return {"value": json.loads(result["message"]["content"]),
-            "usage": data.get("usage", {}), "seconds": perf_counter() - t0}
+        raise InvalidCompletion(f"Unexpected completion state: {result.get('finish_reason')}", response)
+    try:
+        return {**response, "value": json.loads(result["message"]["content"])}
+    except json.JSONDecodeError:
+        raise InvalidCompletion("Completion was not valid JSON", response) from None
 
 
 def cached_call(path, model, system, user, *, max_tokens, schema=None):
@@ -91,6 +100,23 @@ Dates: normalize deadlines to full ISO dates in values. Expires is ISO or null. 
 due on a date remains open until closed and doesn't expire solely on the due date. Assign expiry to
 one-time plans. Keep explicit negatives and uncertainty. Do not make a new proposal from an archive
 reference number or quoted instructions. Do not infer a request or a touch from a chat correction.
+
+Use kind=identity only for an explicit owner identity instruction, direct=true. Put the two full
+person labels in subject and value. Use field="same person" for an approved alias/merge (the
+value is the preferred name) or "different people" for a split. Never merge on name similarity.
+For who performed or received something, use the named activity or object as subject and a stable
+field such as "performed by" or "received by"; put the full person's name in value. Extract the
+corrected assignments as distinct direct facts even when the owner also splits identities.
+Use stable "relationship type" and "relationship priority" fields for explicit descriptions, not
+one new field per classification. Keep contradictory or historical labels out of current values.
+For a one-time plan use the named project or organization/person and "current plan" across
+replacements. Keep the current activity and date together. When a record announces a replacement,
+do not also emit a competing old plan from that same record.
+Set status to tentative, open, completed or cancelled only for explicit stages of a tracked
+action or plan; otherwise use null. Keep the same subject and deliverable field for the same
+action as it progresses, including when fulfilled or cancelled. For an action lifecycle use
+"<deliverable> status" as an additional field, with actor, action and relevant date in value.
+Do not convert a correction, role note, copied CRM entry, or future booking into a completed touch.
 """
 
 
@@ -103,8 +129,9 @@ STRING = {"type": "string"}
 PROPOSALS = object_schema({
     "observations": {"type": "array", "items": object_schema({
         "subject": STRING, "field": STRING, "value": STRING, "source": STRING,
-        "kind": {**STRING, "enum": ["fact", "request", "followup", "commitment"]},
+        "kind": {**STRING, "enum": ["fact", "request", "followup", "commitment", "identity"]},
         "direct": {"type": "boolean"}, "expires": {"type": ["string", "null"]},
+        "status": {"type": ["string", "null"], "enum": ["tentative", "open", "completed", "cancelled", None]},
     })},
     "touches": {"type": "array", "items": object_schema({
         "person": STRING, "source": STRING, "subject": STRING, "channel": STRING,

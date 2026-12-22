@@ -9,7 +9,8 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
-from .memory import Observation, Source, Touch, fingerprint, materialize, relationships, visible_sources
+from .memory import (Observation, Source, Touch, fingerprint, materialize, relationships,
+                     resolve_identities, utc, visible_sources)
 from .search import Document
 
 
@@ -55,20 +56,43 @@ def claims_markdown(rows):
     labels = {"confirmed": "owner-confirmed", "supported": "supported",
               "guess": "guess", "conflicted": "conflicted — unresolved"}
     return "".join(
-        f"- **{labels[r['state']]} · {r['kind']}** · {r['subject']} · "
+        f"- **{labels[r['state']]} · {r['kind']}"
+        f"{' · ' + r['status'] if r.get('status') else ''}** · {r['subject']} · "
         f"{r['field']}: {display_value(r['value'])}\n"
         f"  Sources: {', '.join(r['sources'])}\n" for r in rows
     )
 
 
 def active_claims(view):
-    return [row for row in view["claims"] if row["state"] not in {"stale", "superseded"}]
+    claims = [row for row in view["claims"] if row["state"] not in {"stale", "superseded"}]
+    return sorted(claims, key=lambda row: (row["state"] == "confirmed", row["last_seen"]), reverse=True)
 
 
 def documents(view):
+    claims = active_claims(view)
+    roles = defaultdict(list)
+    for claim in claims:
+        if claim["field"].casefold() in {"relationship type", "relationship priority"} and claim["state"] in {
+            "confirmed", "supported",
+        }:
+            roles[claim["subject"]].append(claim)
     for row in view["relationships"]:
         if row["owner"].get("hidden"):
             continue
+        role = roles[row["person"]]
+        recent = row.get("recent_channels", [])
+        yield Document(
+            f"relationship-current:{row['person']}",
+            f"Current relationship status: {row['person']}. " +
+            (claims_markdown(role).strip() + "\n" if role else "") +
+            f"Last contact / interaction: {row['last_touch']}. " +
+            (f"{row['days_since_touch']} days since last contact. "
+             f"{'Cooling: no recent contact. ' if not recent else ''}"
+             f"Contact channels in the last 21 days: {', '.join(recent) if recent else 'none'}."
+             if "days_since_touch" in row else ""),
+            tuple(dict.fromkeys([*row.get("recent_sources", row["sources"]),
+                                 *(s for claim in role for s in claim["sources"])])),
+        )
         yield Document(
             f"relationship:{row['person']}",
             f"{row['person']} relationship strength {row['strength']}/100. "
@@ -78,7 +102,7 @@ def documents(view):
             tuple(row["sources"]),
         )
     grouped = defaultdict(list)
-    for row in active_claims(view):
+    for row in claims:
         if row["state"] == "confirmed" and row["kind"] in {"request", "followup", "commitment"}:
             grouped[row["subject"], row["kind"], tuple(row["sources"])].append(row)
             continue
@@ -97,13 +121,18 @@ def build(data, *, as_of: date, allowed=(), forgotten=()):
     touches = [Touch(**row) for row in data.get("touches", [])]
     overrides = data.get("overrides", {})
     visible, _ = visible_sources(sources, allowed=allowed, forgotten=forgotten)
+    dated = {key: source for key, source in visible.items() if utc(source.observed).date() <= as_of}
+    observations, touches = resolve_identities(
+        dated, [row for row in observations if row.source in dated],
+        [row for row in touches if row.source in dated], as_of=as_of,
+    )
+    claims = materialize(sources, observations, as_of=as_of, allowed=allowed, forgotten=forgotten)
     return {
         "as_of": as_of.isoformat(),
-        "claims": materialize(sources, observations, as_of=as_of,
-                              allowed=allowed, forgotten=forgotten),
+        "claims": claims,
         "relationships": relationships(sources, touches, as_of=as_of, overrides=overrides,
                                        allowed=allowed, forgotten=forgotten),
-        "evidence": {source.id: evidence_hash(source.text) for source in visible.values()},
+        "evidence": {source.id: evidence_hash(source.text) for source in dated.values()},
     }
 
 
@@ -130,7 +159,8 @@ def write_view(workspace, view):
         for name in sorted(people | set(grouped), key=lambda n: (n not in people, n))
         if name != "owner"
     )
-    followups = [r for r in claims if r["kind"] in {"followup", "request", "commitment"}]
+    followups = [r for r in claims if r["kind"] in {"followup", "request", "commitment"}
+                 and r.get("status") not in {"completed", "cancelled"}]
     artifacts = workspace / "artifacts"
     atomic_write(artifacts / "memory.json", dumps(view))
     atomic_write(artifacts / "relationship-map.json", dumps(view["relationships"]))
@@ -143,6 +173,7 @@ def write_view(workspace, view):
         "Owner-confirmed values override earlier claims for the same detail. "
         "Stale and superseded claims are omitted. A request is not a promise; "
         "a guess or unresolved conflict is not settled.\n\n"
+        + f"Current as of {view['as_of']}.\n\n"
         + "\n\n".join(d.text for d in documents(view)) + "\n"
     )
     atomic_write(workspace / "exports" / "context.md", pack)

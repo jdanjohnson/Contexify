@@ -1,4 +1,9 @@
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from benchmarks.answers import render, structured_answer
+from benchmarks.llm import InvalidCompletion
 
 from benchmarks.fixture import generate, tasks
 from benchmarks.report import fact_metrics, paired_interval
@@ -11,6 +16,24 @@ from contexify.search import Document
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_structured_answer_retries_and_keeps_per_fact_citations(self):
+        valid = {"facts": [{"text": "Due Monday.", "source_ids": ["due"]},
+                           {"text": "Two locations.", "source_ids": ["scope"]}],
+                 "qualification": ""}
+        meta = {"seconds": 1, "usage": {"cost": 0.01}}
+        with patch("benchmarks.answers.cached_call",
+                   side_effect=[InvalidCompletion("bad JSON", meta), dict(meta, value=valid)]) as calls:
+            result = structured_answer(Path("answer.json"), "model", "system ", "query", {"due", "scope"})
+        self.assertEqual(calls.call_count, 2)
+        self.assertEqual(result["value"], {"answer": "Due Monday. [due]\nTwo locations. [scope]",
+                                           "citations": ["due", "scope"]})
+        self.assertEqual((result["format_retries"], result["usage"]["cost"]), (1, 0.02))
+        with self.assertRaises(ValueError):
+            render(valid, {"due"})
+        with patch("benchmarks.answers.cached_call", return_value=dict(meta, value={})) as calls:
+            result = structured_answer(Path("answer.json"), "model", "system ", "query", set())
+        self.assertEqual(calls.call_count, 2)
+        self.assertTrue(result["format_invalid"])
     def test_checkpoint_deltas_do_not_reingest_or_see_future_evidence(self):
         records, stages = timeline(1000, 97)
         seen = set()
