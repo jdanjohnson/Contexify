@@ -2,7 +2,49 @@
 
 This measures how well memory helps an agent do a small set of owner-operator tasks, not whether a system can find a similar passage. The main suite asks about a client follow-up, last touch and relationship history, a tentative introduction versus a commitment, a correction in a fresh chat, a morning-brief item, business services, a stale plan, conflicting dates, similar contacts, and a private detail.
 
-## Incremental benchmark
+## Agent-mode benchmark: Claude Opus
+
+In agent mode all systems use the same model, up to three read-only tool decisions (search, open, or finish), and the same 3,200-byte memory budget. They return individual facts with attached source IDs, with one equal format retry. Contexify runs Opus extraction on newly eligible records, includes consolidation instructions in extraction, rebuilds current artifacts, and runs weekly synthesis separately. It preloads selected profile and owner correction claims; the fixture has no approved lessons. Raw baselines start with an empty context. Answers and skill calls use `anthropic/claude-opus-5.6`; an independent `openai/gpt-4.1-mini` judge checks facts and citations.
+
+**Combined raw-and-artifact recall has not been scored.** The fresh seed-42 run reached first-checkpoint extraction, then OpenRouter returned HTTP 402 before any scored checkpoint. Successful cached extraction calls report $0.7065; that excludes any calls not recorded in the cache. The table below is the **earlier artifact-only Contexify run**, not a result for the new index. Mem0 and Graphiti are not in the Opus table: there is no like-for-like completed run with Opus ingestion within the budget.
+
+| System | Original strict / semantic (of 72) | Loop strict / semantic (of 30) | Combined strict / semantic (of 102) | Loop Recall@8 | Loop facts correct | Loop citation precision | Loop claims supported | Loop claims unsupported |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| BM25 | 70 / 72 | 29 / 26 | 99 / 98 | 0.950 | 96.5% | 88.7% | 82.6% | 17.4% |
+| Raw hybrid | 70 / 71 | 29 / 28 | 99 / 99 | 0.942 | 97.4% | 94.5% | 87.0% | 13.0% |
+| Raw vector | 65 / 67 | 26 / 28 | 91 / 95 | 0.867 | 97.4% | 92.6% | 82.6% | 17.4% |
+| Contexify (artifacts only) | 61 / 63 | 25 / 26 | 86 / 89 | 0.883 | 96.1% | 87.9% | 80.6% | 19.4% |
+| No memory | 9 / 33 | 1 / 16 | 10 / 49 | 0.000 | 58.7% | — | 0.0% | 100.0% |
+
+Contexify's strict loop passes were **9/10 → 9/10 → 7/10**; BM25's were **9/10 → 10/10 → 10/10**. The paired 95% interval for the strict loop difference was **−30.0 to 0.0 percentage points**. No completed answer needed a format retry. Contexify spent **195.05 s / $3.5594** on ingest and skills, **$2.6920** on tools and answers, and **$0.0665** on judging. The five systems cost **$13.3266** total. This single fictional seed does not establish that the tool loop or the model alone caused the observed change from one-shot results.
+
+To rerun the **combined raw-and-artifact** index after setting up the model snapshot and API credentials below, use a fresh output directory:
+
+```sh
+OUT=.benchmark-runs/agent-opus-combined-reproduction
+python -m benchmarks.run --timeline --agent --systems local --size 1000 --seed 42 \
+  --agent-model anthropic/claude-opus-5.6 --skill-model anthropic/claude-opus-5.6 \
+  --embeddings "$MODEL_DIR" --output "$OUT/42"
+python -m benchmarks.report --timeline --local-only "$OUT" 42
+```
+
+## Secondary: structured one-shot benchmark (GPT-4.1-mini)
+
+This completed seed-42 comparison used one lookup per question and the shared per-fact answer format. Contexify still searched artifacts only. Mem0 used local Qdrant; Graphiti ran on local Neo4j and logged timestamp validation errors despite finishing all episode batches. These are not Opus results.
+
+| System | Combined strict / semantic (of 102) | Loop strict / semantic (of 30) | Loop Recall@8 | Loop citation precision | Loop claims supported |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 90 / 93 | 20 / 22 | 0.800 | 97.9% | 83.2% |
+| Raw hybrid | 90 / 96 | 21 / 25 | 0.775 | 99.0% | 89.9% |
+| Raw vector | 85 / 87 | 17 / 19 | 0.642 | 90.0% | 69.0% |
+| Contexify | 79 / 82 | 19 / 22 | 0.892 | 75.2% | 78.1% |
+| Graphiti | 58 / 75 | 15 / 20 | 0.775 | 95.1% | 80.9% |
+| Mem0 | 73 / 85 | 15 / 18 | 0.708 | 81.2% | 72.9% |
+| No memory | 11 / 46 | 0 / 17 | 0.000 | — | 0.0% |
+
+Provider-reported total: **$5.8055**, including extraction, answering and judging. The historical two-seed tables below use the earlier, separate citation-list format.
+
+## Historical incremental benchmark: one-shot GPT-4.1-mini
 
 The [frozen workload and rubric](benchmarks/TIMELINE-RUBRIC.md) add 30 questions per seed: ten patterns repeated at three monthly checkpoints. Questions omit contact and company names, while narrow topics make the intended ranking or follow-up checkable. Each seed appends 39 fictional records to its original 1,000, and runs the unchanged 72 questions at the final checkpoint. In total there are 204 scored answers per system, not 204 independent tasks.
 

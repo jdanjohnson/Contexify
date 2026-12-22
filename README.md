@@ -98,7 +98,9 @@ Dana's call note starts a **guess**. Her later email **supports** the proposal r
 
 ### 4. Recall: how your agent uses what it learned
 
-Ask a question the way you normally would. Your agent reads or searches its artifacts and answers with what it knows, how sure it is, and where it learned it. Ordinary file search is enough to start. Bigger archives can add a search index later.
+Ask a question the way you normally would. Your agent can start with your profile, corrections, and approved lessons, then search both the original records and Contexify's files. That lets it recover details the skills didn't put into a dossier. Raw records are evidence, not the current state: when an old note conflicts with your correction, the correction wins.
+
+Ordinary file search is enough to start. For larger archives, the engine can rank eligible records and current artifacts together in one local hybrid index: `contexify search --workspace WORKSPACE --input proposals.json --model MODEL_DIR --mode hybrid "What changed?"`. Use the same proposal input you built the workspace from. Without `--input`, search looks at derived artifacts only.
 
 Your sharing rules apply to answers, briefs, and exports, including any source links or details that would give away private information. Those rules aren't a sandbox: if the agent shouldn't read something at all, don't give it access.
 
@@ -131,7 +133,7 @@ Chase can list **Send Dana the two-location proposal by Monday**, and Morning Br
 
 The benchmark separates three questions: **Did the system retrieve the right evidence? Did the agent get the facts right? Can you trace each claim to a source that supports it?** The [incremental workload](benchmarks/TIMELINE-RUBRIC.md) keeps the original 72 questions per seed and adds 30 name-free questions across three checkpoints, testing how answers change as relationships cool, commitments change, and owner corrections encounter conflicting records.
 
-Across both fictional seeds, Contexify retrieved the most gold evidence on the **60 loop questions** (Recall@8 **0.842** vs **0.796** for BM25), but BM25 produced more semantically correct answers (**51/60** vs **45/60**). The paired interval for that difference includes zero. On the **144 original questions** in the same rerun, Contexify passed **140/144** by the semantic rubric, versus **142/144** for BM25. No system put source IDs next to its factual assertions, so the run did not demonstrate claim-level traceability even when answers listed sources separately. See [the benchmark report](BENCHMARKS.md) for all seven systems, both suites, category results, uncertainty intervals, ingest costs, and reproduction commands.
+In the completed **Claude Opus agent-mode** run on one fictional seed, Contexify searched its artifacts and passed **25/30** loop questions under the strict rules, versus **29/30** for both BM25 and raw hybrid. Contexify and BM25 tied on semantic passes (**26/30**), and **80.6%** of Contexify's loop claims had a supporting citation. The new version also searches the raw records in the same index. Its Opus rerun stopped during ingestion when the provider returned a credit error, so those scores describe **artifact-only recall**, not the new combined search. See [the benchmark report](BENCHMARKS.md) for both suites, costs, reproduction commands, and the separate one-shot comparisons with Mem0 and Graphiti.
 
 ## Roadmap
 
