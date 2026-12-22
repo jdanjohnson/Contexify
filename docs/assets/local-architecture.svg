@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="205" viewBox="0 0 960 205" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, sans-serif">
+  <title id="title">Where Contexify runs</title>
+  <desc id="desc">Agent permissions govern sources and skills. Local Contexify builds portable artifacts and search; the owner reviews edits locally.</desc>
+  <defs><linearGradient id="panel" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#171b38"/><stop offset="1" stop-color="#101329"/></linearGradient><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a6afff"/></marker></defs>
+  <rect x="0.5" y="0.5" width="959" height="204" rx="22" fill="url(#panel)" stroke="#343b64"/>
+  <rect x="26" y="26" width="288" height="147" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="44" y="61" font-size="15" fill="#a6afff" font-weight="750" text-anchor="start">YOUR AGENT</text>
+  <text x="44" y="105" font-size="21" fill="#f4f4ff" font-weight="700" text-anchor="start">Reads and interprets</text>
+  <text x="44" y="138" font-size="16" fill="#b0b6d6" font-weight="500" text-anchor="start">Sources + Markdown skills</text>
+  <path d="M317 100h14" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="336" y="26" width="288" height="147" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="354" y="61" font-size="15" fill="#82dfcd" font-weight="750" text-anchor="start">LOCAL ENGINE</text>
+  <text x="354" y="105" font-size="21" fill="#f4f4ff" font-weight="700" text-anchor="start">Builds and retrieves</text>
+  <text x="354" y="138" font-size="16" fill="#b0b6d6" font-weight="500" text-anchor="start">Artifacts, context packs, search</text>
+  <path d="M627 100h14" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="646" y="26" width="288" height="147" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="664" y="61" font-size="15" fill="#f4bbfb" font-weight="750" text-anchor="start">YOU</text>
+  <text x="664" y="105" font-size="23" fill="#f4f4ff" font-weight="700" text-anchor="start">Review and correct</text>
+  <text x="664" y="138" font-size="16" fill="#b0b6d6" font-weight="500" text-anchor="start">Memory Audit + owner edits</text>
+</svg>

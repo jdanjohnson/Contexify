@@ -13,4 +13,4 @@ Python 3.10 or newer with SQLite FTS5 is required for keyword and hybrid search.
 | `lessons --input LESSONS.json --model MODEL_DIR QUERY` | Returns matching approved lessons from a JSON list of lessons with `id`, `text`, and optional `approved` and `triggers`. |
 | `demo [PATH]` / `serve APP --workspace PATH` | Replay the offline fictional loop in a fresh directory, or view a built workspace on loopback. |
 
-See `contexify COMMAND --help` for flags and the [proposal format](../src/contexify/agent_assets/templates/input.md) for JSON fields. Pick an explicit reference date for repeatable builds. When enabling a tag, use the intended `--allow-tag` consistently across builds, forgetting, and raw search; rebuild with more restrictive settings before sharing previously generated artifacts.
+See `contexify COMMAND --help` for flags and the [proposal format](../agent-assets/templates/input.md) for JSON fields. Pick an explicit reference date for repeatable builds. When enabling a tag, use the intended `--allow-tag` consistently across builds, forgetting, and raw search; rebuild with more restrictive settings before sharing previously generated artifacts.

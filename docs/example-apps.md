@@ -1,15 +1,12 @@
-# Chase and Morning Brief
+# Morning Brief
 
 ```sh
 contexify demo
-contexify serve chase --workspace Contexify-demo
-# Stop Chase first, or choose another port:
-contexify serve morning-brief --workspace Contexify-demo --port 8766
+contexify serve morning-brief --workspace Contexify-demo
 ```
 
-Open the printed local URL. Both apps read `artifacts/memory.json` and expose the displayed data at `/api/data`. Neither sends messages or writes workspace files.
+Open the printed local URL. Morning Brief reads `artifacts/memory.json` and exposes the displayed data at `/api/data`. It doesn't send messages or write workspace files.
 
-- **Chase** ranks open follow-ups by deadline and relationship strength. Expand a draft to read it; there's no send button.
-- **Morning Brief** shows one item at a time. “Next (leave task open)” advances the view without completing or dismissing the underlying task.
+Morning Brief ranks open follow-ups by deadline and relationship strength, then shows one person’s follow-ups at a time. **Next** advances the view without completing or dismissing any underlying tasks.
 
-To correct evidence, run the workspace's correction skill and rebuild, then reload. Start with the fictional demo and don't expose the local server to other users or a public network.
+To correct evidence, use [Memory Audit](memory-audit.md) or run the workspace's correction skill and rebuild, then reload the brief. Start with the fictional demo and don't expose the local server to other users or a public network.

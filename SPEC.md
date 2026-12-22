@@ -4,7 +4,7 @@ A personal agent can read your notes and still miss the difference between a hun
 
 Contexify is the **compounding memory loop**: sources → skills and automations → artifacts → recall and use → owner corrections → better artifacts. The **agent assets** are the files that carry the loop. Copy the Contexify folder into a workspace you control; your agent runs the skills and can call the installable Contexify engine for repeatable work. The notes-only quickstart needs no separate service, package, or search index.
 
-**v0 status:** [Starter skills](src/contexify/agent_assets/README.md), the engine, local export imports, a fictional offline demo, and example apps ship in this checkout. The engine materializes proposed evidence into relationships and follow-ups first, then business notes and an owner profile. It rebuilds an in-memory search index instead of caching unchanged files. The [benchmark report](BENCHMARKS.md) is historical.
+**v0 status:** [Starter skills](agent-assets/README.md), the engine, local export imports, a fictional offline demo, and example apps ship in this checkout. The engine materializes proposed evidence into relationships and follow-ups first, then business notes and an owner profile. It rebuilds an in-memory search index instead of caching unchanged files. The [benchmark report](BENCHMARKS.md) is historical.
 
 ## Build first
 
@@ -96,9 +96,9 @@ Show how to use an agent's existing read tools for Gmail messages and shared-doc
 
 **Done when:** A fictional inbox, calendar and meeting notes can be used without counting copies of one event as independent sources. A configured schedule runs the same skill and respects the same corrections as the chat prompt. No example writes back to a source.
 
-### Build optional example apps: Chase and Morning Brief
+### Build optional review apps: Memory Audit and Morning Brief
 
-The loopback apps read generated files, not original runtime routes. **Chase** ranks follow-ups by deadline and relationship strength, respects hidden-person overrides, and shows drafts for review. **Morning Brief** shows one follow-up at a time. Advancing does not complete the task. Both are read-only; apply memory feedback through the correction skill and rebuild.
+The loopback apps read generated files, not original runtime routes. **Morning Brief** ranks open follow-ups by deadline and relationship strength, respects hidden-person overrides, and shows one person's follow-ups at a time. Advancing does not complete the tasks. **Memory Audit** shows current claims and their sources, and applies owner edits to the proposal input before rebuilding.
 
 **Done when:** Both apps run on the fictional persona's artifacts without real accounts or personal records. Both surface the corrected Monday deadline for the Northside proposal with evidence IDs, and neither sends or changes tasks.
 

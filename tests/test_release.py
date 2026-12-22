@@ -11,7 +11,7 @@ from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from contexify.apps import app_server
+from contexify.apps import brief_server
 from contexify.cli import main
 from contexify.workspace import atomic_write, dumps, rebuild
 
@@ -70,6 +70,10 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.cli("init", workspace)["workspace"], str(workspace))
         self.assertEqual(loads((workspace / "sources.json").read_text()), {"sources": [], "allowed_tags": []})
         self.assertEqual(list((workspace / "artifacts").iterdir()), [])
+        self.assertEqual({path.name for path in (workspace / "skills").iterdir()}, {
+            "backfill.md", "consolidate.md", "correct-forget.md", "export.md",
+            "learn-from-meetings.md", "run.md", "weekly-synthesis.md",
+        })
         self.assertIn("contexify build", (workspace / "skills/backfill.md").read_text())
         self.assertIn(".mbox", (workspace / "sources/gmail.md").read_text())
         (workspace / "sources.json").write_text("owner settings")
@@ -169,37 +173,34 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(list(existing.iterdir()), [owner_file])
         self.assertEqual(owner_file.read_text(), "owner content")
 
-    def test_example_apps_serve_current_cards_and_never_accept_writes(self):
+    def test_morning_brief_serves_current_cards_and_never_accepts_writes(self):
         workspace = self.root / "demo"
         self.cli("demo", workspace)
         state = workspace / "artifacts" / "memory.json"
         original = state.read_bytes()
-        for app in ("chase", "morning-brief"):
-            with app_server(workspace, app, 0) as server:
-                thread = Thread(target=server.serve_forever)
-                thread.start()
-                try:
-                    url = f"http://127.0.0.1:{server.server_port}/api/data"
-                    with urlopen(url, timeout=3) as response:
-                        card, = loads(response.read())["cards"]
-                    self.assertEqual(card["person"], "Dana (Northside Dental)")
-                    self.assertEqual(card["deadline"], "2030-05-20")
-                    self.assertEqual({r["value"] for r in card["items"]}, {"2030-05-20", "Two locations"})
-                    self.assertEqual("draft" in card, app == "chase")
-                    with self.assertRaises(HTTPError) as blocked:
-                        urlopen(Request(url, headers={"Host": "foreign.example.invalid"}), timeout=3)
-                    self.assertEqual(blocked.exception.code, 403)
-                    with self.assertRaises(HTTPError) as blocked:
-                        urlopen(Request(url, method="POST"), timeout=3)
-                    self.assertEqual(blocked.exception.code, 501)
-                finally:
-                    server.shutdown()
-                    thread.join()
+        with self.live_app(workspace) as base:
+            with urlopen(base + "/", timeout=3) as response:
+                self.assertIn(b'"/theme.css"', response.read())
+            with urlopen(base + "/theme.css", timeout=3) as response:
+                self.assertIn(b"prefers-color-scheme: light", response.read())
+            url = base + "/api/data"
+            with urlopen(url, timeout=3) as response:
+                card, = loads(response.read())["cards"]
+            self.assertEqual(card["person"], "Dana (Northside Dental)")
+            self.assertEqual(card["deadline"], "2030-05-20")
+            self.assertEqual({r["value"] for r in card["items"]}, {"2030-05-20", "Two locations"})
+            self.assertNotIn("draft", card)
+            with self.assertRaises(HTTPError) as blocked:
+                urlopen(Request(url, headers={"Host": "foreign.example.invalid"}), timeout=3)
+            self.assertEqual(blocked.exception.code, 403)
+            with self.assertRaises(HTTPError) as blocked:
+                urlopen(Request(url, method="POST"), timeout=3)
+            self.assertEqual(blocked.exception.code, 501)
         self.assertEqual(state.read_bytes(), original)
 
     @contextmanager
-    def live_app(self, workspace, app, wrap=lambda handler: handler):
-        with app_server(workspace, app, 0) as server:
+    def live_app(self, workspace, wrap=lambda handler: handler):
+        with brief_server(workspace, 0) as server:
             server.RequestHandlerClass = wrap(server.RequestHandlerClass)
             thread = Thread(target=server.serve_forever)
             thread.start()
@@ -238,22 +239,15 @@ class ReleaseTest(unittest.TestCase):
         state = self.root / "artifacts" / "memory.json"
         atomic_write(state, dumps(view))
         original = state.read_bytes()
-        for app in ("chase", "morning-brief"):
-            with self.subTest(app=app), self.live_app(self.root, app) as url, \
-                    urlopen(url + "/api/data", timeout=3) as response:
-                other, shown = loads(response.read())["cards"]
-                self.assertEqual((other["person"], shown["person"]), ("Other", "Visible"))
-                self.assertIsNone(shown["last_touch"])
-                if app == "chase":
-                    self.assertEqual(shown["items"][0]["source_links"],
-                                     {"owner": "https://example.invalid/owner-note"})
-                    self.assertEqual(other["items"][0]["source_links"], {})
-                else:
-                    self.assertNotIn("source_links", shown["items"][0])
+        with self.live_app(self.root) as url, urlopen(url + "/api/data", timeout=3) as response:
+            other, shown = loads(response.read())["cards"]
+            self.assertEqual((other["person"], shown["person"]), ("Other", "Visible"))
+            self.assertIsNone(shown["last_touch"])
+            self.assertNotIn("source_links", shown["items"][0])
         self.assertEqual(state.read_bytes(), original)
 
     @unittest.skipUnless(which("google-chrome") or which("chromium"), "Chrome or Chromium required")
-    def test_long_contact_name_wraps_in_both_apps(self):
+    def test_brief_wraps_long_contact_and_next_leaves_followup_open(self):
         name = "W" * 184
         rebuild(self.root, {
             "sources": [{"id": "owner", "text": "Review the proposal.", "kind": "owner",
@@ -261,6 +255,9 @@ class ReleaseTest(unittest.TestCase):
             "observations": [{"subject": name, "field": "proposal", "value": "Review",
                               "kind": "followup", "source": "owner", "direct": True}],
         }, as_of=date(2030, 5, 17))
+
+        state = self.root / "artifacts" / "memory.json"
+        original = state.read_bytes()
 
         def harness(handler):
             class LayoutCheck(handler):
@@ -281,12 +278,14 @@ const timer = setInterval(() => {
   clearInterval(timer);
   const card = title.closest('article');
   const page = doc.documentElement;
-  const link = card.querySelector('small a');
-  document.querySelector('output').textContent = JSON.stringify({
+  const result = {
     name: title.textContent,
     fits: [title, card, page].every(node => node.scrollWidth <= node.clientWidth),
-    link: link && link.href
-  });
+    link: card.querySelector('small a')?.href ?? null
+  };
+  card.querySelector('button').click();
+  result.advanced = doc.querySelector('#cards').textContent;
+  document.querySelector('output').textContent = JSON.stringify(result);
 }, 20);
 </script>"""
                         self.send_response(200)
@@ -299,15 +298,14 @@ const timer = setInterval(() => {
             return LayoutCheck
 
         chrome = which("google-chrome") or which("chromium")
-        for app in ("chase", "morning-brief"):
-            with self.subTest(app=app), self.live_app(self.root, app, harness) as url:
-                result = run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage",
-                              "--disable-background-networking", "--dump-dom", "--virtual-time-budget=5000",
-                              f"--user-data-dir={self.root / app}", url + "/layout-check"],
-                             text=True, capture_output=True, check=True, timeout=30)
-                output = result.stdout.split("<output>", 1)[1].split("</output>", 1)[0]
-                self.assertNotEqual(output, "waiting", result.stderr[-2000:])
-                self.assertEqual(loads(output), {
-                    "name": name, "fits": True,
-                    "link": "https://example.invalid/proposal" if app == "chase" else None,
-                })
+        with self.live_app(self.root, harness) as url:
+            result = run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage",
+                          "--disable-background-networking", "--dump-dom", "--virtual-time-budget=5000",
+                          f"--user-data-dir={self.root / 'chrome'}", url + "/layout-check"],
+                         text=True, capture_output=True, check=True, timeout=30)
+            output = result.stdout.split("<output>", 1)[1].split("</output>", 1)[0]
+            self.assertNotEqual(output, "waiting", result.stderr[-2000:])
+            self.assertEqual(loads(output), {
+                "name": name, "fits": True, "link": None, "advanced": "No more open follow-ups.",
+            })
+        self.assertEqual(state.read_bytes(), original)

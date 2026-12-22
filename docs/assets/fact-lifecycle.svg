@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="225" viewBox="0 0 960 225" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, sans-serif">
+  <title id="title">How a fact changes</title>
+  <desc id="desc">Dana might want the proposal Friday; an email supports Friday; the owner corrects it to Monday for two locations.</desc>
+  <defs><linearGradient id="panel" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#171b38"/><stop offset="1" stop-color="#101329"/></linearGradient><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a6afff"/></marker></defs>
+  <rect x="0.5" y="0.5" width="959" height="224" rx="22" fill="url(#panel)" stroke="#343b64"/>
+  <text x="29" y="41" font-size="15" fill="#a6afff" font-weight="750" text-anchor="start">ONE PROPOSAL · THREE PIECES OF EVIDENCE</text>
+  <rect x="29" y="63" width="294" height="133" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="44" y="95" font-size="15" fill="#a6afff" font-weight="750" text-anchor="start">01 / GUESS</text>
+  <text x="44" y="132" font-size="23" fill="#f4f4ff" font-weight="720" text-anchor="start">Could be Friday</text>
+  <text x="44" y="164" font-size="16" fill="#b0b6d6" font-weight="500" text-anchor="start">A call note suggests it.</text>
+  <path d="M324 125h7" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="333" y="63" width="294" height="133" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="348" y="95" font-size="15" fill="#82dfcd" font-weight="750" text-anchor="start">02 / SUPPORTED</text>
+  <text x="348" y="132" font-size="23" fill="#f4f4ff" font-weight="720" text-anchor="start">Friday requested</text>
+  <text x="348" y="164" font-size="16" fill="#b0b6d6" font-weight="500" text-anchor="start">Dana asks for it in an email.</text>
+  <path d="M628 125h7" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="637" y="63" width="294" height="133" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="652" y="95" font-size="15" fill="#f4bbfb" font-weight="750" text-anchor="start">03 / CONFIRMED</text>
+  <text x="652" y="132" font-size="21" fill="#f4f4ff" font-weight="720" text-anchor="start">Monday · two locations</text>
+  <text x="652" y="164" font-size="16" fill="#b0b6d6" font-weight="500" text-anchor="start">You correct the date and scope.</text>
+</svg>

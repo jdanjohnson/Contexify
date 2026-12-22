@@ -123,7 +123,7 @@ def memory_server(workspace, port, proposal_path=None, allowed=()):
             if not self.trusted_host():
                 self.send_error(403)
                 return
-            pages = {"/": ("index.html", "text/html"), "/memory.css": ("memory.css", "text/css"),
+            pages = {"/": ("index.html", "text/html"), "/theme.css": ("theme.css", "text/css"),
                      "/memory.js": ("memory.js", "text/javascript")}
             if self.path in pages:
                 name, mime = pages[self.path]

@@ -4,7 +4,7 @@
 - [Write a skill](writing-a-skill.md)
 - [Add a source](adding-a-source.md)
 - [Engine and CLI reference](engine.md)
-- [Chase and Morning Brief](example-apps.md)
+- [Morning Brief](example-apps.md)
 - [Memory Audit](memory-audit.md)
 - [Frequently asked questions](faq.md)
 

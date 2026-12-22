@@ -25,7 +25,7 @@ def main(argv=None):
     demo = subs.add_parser("demo", help="replay the fictional memory loop offline")
     demo.add_argument("path", nargs="?", type=Path, default=Path("Contexify-demo"))
     serve = subs.add_parser("serve", help="open an example app on loopback")
-    serve.add_argument("app", choices=("chase", "morning-brief", "memory"))
+    serve.add_argument("app", choices=("morning-brief", "memory"))
     serve.add_argument("--workspace", type=Path, required=True)
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--input", type=Path, help="proposal JSON to edit (Memory only)")
@@ -67,16 +67,16 @@ def main(argv=None):
 
             result = run_demo(args.path)
         elif args.command == "serve":
-            from .apps import app_server
-
             if args.app == "memory":
                 from .memory_app import memory_server
 
                 server = memory_server(args.workspace, args.port, args.input, args.allow_tag)
             else:
+                from .apps import brief_server
+
                 if args.input is not None or args.allow_tag:
                     parser.error("--input and --allow-tag are only supported by the Memory app")
-                server = app_server(args.workspace, args.app, args.port)
+                server = brief_server(args.workspace, args.port)
             with server:
                 print(f"http://127.0.0.1:{server.server_port}/", flush=True)
                 try:
