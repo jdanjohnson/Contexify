@@ -21,6 +21,15 @@ class InvalidCompletion(ValueError):
 
 
 def call(model, system, user, *, max_tokens, schema=None):
+    opus = model.startswith("anthropic/claude-opus-")
+    if opus and schema is PROPOSALS:
+        schema = json.loads(json.dumps(schema))
+        schema["properties"]["observations"]["items"]["properties"]["status"] = {
+            "anyOf": [
+                {"type": "string", "enum": ["tentative", "open", "completed", "cancelled"]},
+                {"type": "null"},
+            ],
+        }
     response_format = {"type": "json_object"} if schema is None else {
         "type": "json_schema", "json_schema": {"name": "skill_proposals", "strict": True, "schema": schema},
     }
@@ -28,7 +37,8 @@ def call(model, system, user, *, max_tokens, schema=None):
         "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"],
         "Content-Type": "application/json",
     }, data=json.dumps({
-        "model": model, "temperature": 0, "max_tokens": max_tokens,
+        "model": model, "max_tokens": max_tokens,
+        **({} if opus else {"temperature": 0}),
         "response_format": response_format,
         "provider": {"require_parameters": True},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
