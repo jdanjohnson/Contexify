@@ -116,14 +116,14 @@ class BenchmarkTest(unittest.TestCase):
         second_sources, second_tasks = expanded(1000, 97)
         self.assertEqual((first_sources, first_tasks), expanded(1000, 42))
         self.assertNotEqual(first_tasks[12]["query"], second_tasks[12]["query"])
-        for sources, tasks in ((first_sources, first_tasks), (second_sources, second_tasks)):
+        for sources, questions in ((first_sources, first_tasks), (second_sources, second_tasks)):
             self.assertEqual(len(sources), 1000)
             self.assertEqual(len({r["id"] for r in sources}), 1000)
-            self.assertGreaterEqual(len(tasks), 60)
-            self.assertEqual(len({t["id"] for t in tasks}), len(tasks))
-            self.assertEqual(len({t["category"] for t in tasks}), 9)
+            self.assertGreaterEqual(len(questions), 60)
+            self.assertEqual(len({t["id"] for t in questions}), len(questions))
+            self.assertEqual(len({t["category"] for t in questions}), 9)
             eligible = {r["id"] for r in usable(sources)}
-            self.assertTrue(all(set(t["sources"]) <= eligible for t in tasks))
+            self.assertTrue(all(set(t["sources"]) <= eligible for t in questions))
 
     def test_generator_seed_size_and_privacy_scope(self):
         sources = generate(1000)

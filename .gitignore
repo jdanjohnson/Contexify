@@ -6,3 +6,12 @@ __pycache__/
 build/
 dist/
 .benchmark-runs/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+.env
+.env.*
+/Contexify/
+/Contexify-demo/
+/Contexify-example/

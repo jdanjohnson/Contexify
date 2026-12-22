@@ -1,0 +1,51 @@
+{
+  "sources": [
+    {
+      "id": "dana-email",
+      "kind": "email",
+      "observed": "2030-05-16",
+      "text": "Dana at Northside Dental asks for a proposal by Friday."
+    },
+    {
+      "id": "owner-correction",
+      "kind": "owner",
+      "observed": "2030-05-17",
+      "text": "Dana needs the proposal for two locations by Monday."
+    }
+  ],
+  "observations": [
+    {
+      "subject": "Dana (Northside Dental)",
+      "field": "proposal deadline",
+      "value": "2030-05-17",
+      "source": "dana-email",
+      "kind": "request",
+      "direct": true
+    },
+    {
+      "subject": "Dana (Northside Dental)",
+      "field": "proposal deadline",
+      "value": "2030-05-20",
+      "source": "owner-correction",
+      "kind": "request",
+      "direct": true
+    },
+    {
+      "subject": "Dana (Northside Dental)",
+      "field": "proposal scope",
+      "value": "Two locations",
+      "source": "owner-correction",
+      "kind": "request",
+      "direct": true
+    }
+  ],
+  "touches": [
+    {
+      "person": "Dana (Northside Dental)",
+      "source": "dana-email",
+      "subject": "Proposal",
+      "channel": "email",
+      "direction": "in"
+    }
+  ]
+}

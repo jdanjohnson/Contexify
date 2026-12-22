@@ -1,5 +1,12 @@
 # Contexify
 
+[![CI](https://github.com/jdanjohnson/contexify/actions/workflows/tests.yml/badge.svg)](https://github.com/jdanjohnson/contexify/actions/workflows/tests.yml)
+[![PyPI](https://img.shields.io/badge/PyPI-not%20yet%20published-lightgrey)](CHANGELOG.md)
+[![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10%E2%80%933.13-blue)](#install)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
+**Local, relationship-first memory for your personal agent.**
+
 Contexify is the **compounding memory loop** for busy professionals and their personal agents. Start with the people you work with: who you last spoke to, who needs a follow-up, and what was actually agreed. Then capture the business facts and working preferences that help your agent make sense of those relationships. What you clarify today improves the next answer or brief.
 
 **v0:** Install the engine, initialize your agent's workspace, or try the full fictional loop with no model or API key. Chase and Morning Brief are included as optional local example apps.
@@ -37,6 +44,8 @@ contexify serve chase --workspace Contexify-demo
 ```
 
 Open the printed loopback URL. The demo replays a tentative request, supporting email, and owner correction, then prints the corrected recall and the artifact and context pack paths. It does not send anything or call a model.
+
+<!-- Demo GIF placeholder: add a recording of the fictional demo when one is available. -->
 
 **Set it up for your own agent:**
 
@@ -79,11 +88,12 @@ These are the files you keep and can move to another agent. Reconnect any source
 
 ```text
 Contexify/
-  sources/        # What you want your agent to read
+  sources.json    # Which sources you authorize
+  sources/        # Source setup guides
   skills/         # Instructions your agent follows
   automations/    # Instructions for scheduled runs
   artifacts/      # Profile, people notes, commitments, and briefs
-  corrections.md  # What you've confirmed, corrected, or asked to forget
+  inputs/         # Local proposals, including owner corrections
   exports/        # Context packs for you to review
 ```
 
@@ -155,7 +165,7 @@ In the completed **Claude Opus agent-mode** run on one fictional seed, Contexify
 
 ## Contributing
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [spec](SPEC.md). Please don't submit real inboxes, calendars, or meeting notes.
+Start with the [documentation](docs/README.md), [runnable example](examples/README.md), and [contribution guide](CONTRIBUTING.md). See the [changelog](CHANGELOG.md) for releases, the [Code of Conduct](CODE_OF_CONDUCT.md) for community standards, and the [security policy](SECURITY.md) for private reporting. Please don't submit real inboxes, calendars, or meeting notes.
 
 ## License
 
