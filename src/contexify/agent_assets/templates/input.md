@@ -2,8 +2,8 @@
 
 Pass a JSON object with `sources`, `observations`, `touches` and optional `overrides`.
 
-- Source: `id`, `text`, ISO `observed` date or time, `kind` (such as `email`, `meeting` or `owner`), optional `tags` and `copy_of`. Unknown tags are excluded by default.
-- Observation: `subject`, `field`, `value`, `source` ID, optional `kind` (`fact`, `request`, `followup` or `commitment`), `direct` boolean and `expires` ISO date.
+- Source: `id`, `text`, ISO `observed` date or time, `kind` (such as `email`, `meeting` or `owner`), optional `tags`, `copy_of` and `link`. Unknown tags are excluded by default.
+- Observation: `subject`, `field`, `value`, `source` ID, optional `kind` (`fact`, `request`, `followup`, `commitment` or explicit owner `identity`), `direct` boolean, `expires` ISO date, and `status` (`tentative`, `open`, `completed` or `cancelled`).
 - Touch: `person`, `source` ID, `subject`, `channel`, `direction` (`in`, `out` or `meeting`), optional `attendees` count and `others` person labels.
 - Overrides: map person labels to owner-controlled values (for example `hidden` or `cadence_days`).
 

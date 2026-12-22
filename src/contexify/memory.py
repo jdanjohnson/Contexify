@@ -31,6 +31,7 @@ class Source:
     kind: str
     tags: tuple[str, ...] = ()
     copy_of: str | None = None
+    link: str | None = None
 
 
 @dataclass(frozen=True)

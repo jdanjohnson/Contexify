@@ -1,0 +1,194 @@
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from json import loads
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from threading import Thread
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from contexify.apps import app_server
+from contexify.cli import main
+
+
+MAIL = """From: dana@example.invalid
+To: owner@example.invalid
+Date: Wed, 15 May 2030 09:00:00 -0400
+Message-ID: <proposal@example.invalid>
+Subject: Proposal
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=sep
+
+--sep
+Content-Type: text/plain
+
+Please send the proposal.
+--sep
+Content-Type: text/plain
+Content-Disposition: attachment; filename=secret.txt
+
+ATTACHMENT
+--sep--
+"""
+
+CALENDAR = r"""BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:call@example.invalid
+DTSTART;TZID=America/New_York:20300515T090000
+SUMMARY:Clie
+ nt call
+DESCRIPTION:Proposal\, two locations\nAgenda
+RRULE:FREQ=WEEKLY
+BEGIN:VALARM
+DESCRIPTION:This is not the event description
+END:VALARM
+END:VEVENT
+END:VCALENDAR
+"""
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def cli(self, *args):
+        output = StringIO()
+        with redirect_stdout(output):
+            main([str(arg) for arg in args])
+        return loads(output.getvalue())
+
+    def test_init_installs_assets_preserves_owner_files_and_rejects_file_target(self):
+        workspace = self.root / "Memory"
+        self.assertFalse(workspace.exists())
+        self.assertEqual(self.cli("init", workspace)["workspace"], str(workspace))
+        self.assertEqual(loads((workspace / "sources.json").read_text()), {"sources": [], "allowed_tags": []})
+        self.assertEqual(list((workspace / "artifacts").iterdir()), [])
+        self.assertIn("contexify build", (workspace / "skills/backfill.md").read_text())
+        self.assertIn(".mbox", (workspace / "sources/gmail.md").read_text())
+        (workspace / "sources.json").write_text("owner settings")
+        self.cli("init", workspace)
+        self.assertEqual((workspace / "sources.json").read_text(), "owner settings")
+        target = self.root / "file"
+        target.write_text("owner content")
+        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as exc:
+            self.cli("init", target)
+        self.assertEqual(exc.exception.code, 2)
+        self.assertIn("File exists", error.getvalue())
+        self.assertEqual(target.read_text(), "owner content")
+
+    def test_ingest_local_formats_dates_tags_and_attachment_filter(self):
+        folder = self.root / "notes"
+        folder.mkdir()
+        (folder / "call.md").write_text("---\ndate: 2030-05-14\n---\nProposal note")
+        (folder / "ignore.txt").write_text("not Markdown")
+        eml = self.root / "proposal.eml"
+        eml.write_text(MAIL)
+        archive = self.root / "export.mbox"
+        archive.write_text("From dana@example.invalid Wed May 15 13:00:00 2030\n" + MAIL)
+        event = self.root / "calendar.ics"
+        event.write_text(CALENDAR)
+        target = self.root / "raw.json"
+        self.assertEqual(self.cli("ingest", folder, archive, event, eml, "--tag", "private",
+                                  "--output", target)["sources"], 3)
+        result = target.read_text()
+        rows = {row["kind"]: row for row in loads(result)["sources"]}
+        self.assertEqual(rows["note"]["observed"], "2030-05-14T00:00:00+00:00")
+        self.assertEqual(rows["email"]["observed"], "2030-05-15T13:00:00+00:00")
+        self.assertIn("Please send the proposal.", rows["email"]["text"])
+        self.assertNotIn("ATTACHMENT", result)
+        self.assertNotIn("not Markdown", result)
+        self.assertIn("SUMMARY: Client call", rows["calendar"]["text"])
+        self.assertIn("DESCRIPTION: Proposal, two locations\nAgenda", rows["calendar"]["text"])
+        self.assertIn("RRULE: FREQ=WEEKLY", rows["calendar"]["text"])
+        self.assertNotIn("not the event description", result)
+        self.assertEqual(rows["calendar"]["observed"], "2030-05-15T13:00:00+00:00")
+        self.assertTrue(all(row["tags"] == ["private"] for row in rows.values()))
+        self.cli("ingest", eml, event, archive, folder, "--tag", "private", "--output", target)
+        self.assertEqual(target.read_text(), result)
+
+    def test_ingest_rejects_undated_markdown_without_replacing_previous_output(self):
+        note, target = self.root / "call.md", self.root / "raw.json"
+        note.write_text("Proposal note")
+        target.write_text("previous contents")
+        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as exc:
+            self.cli("ingest", note, "--output", target)
+        self.assertEqual(exc.exception.code, 2)
+        self.assertIn("missing date; supply --observed", error.getvalue())
+        self.assertEqual(target.read_text(), "previous contents")
+        self.cli("ingest", note, "--observed", "2030-05-01", "--output", target)
+        self.assertEqual(loads(target.read_text())["sources"][0]["observed"], "2030-05-01T00:00:00+00:00")
+
+    def test_ingest_errors_report_the_bad_record_and_leave_no_partial_output(self):
+        primary = self.root / "first.eml"
+        primary.write_text(MAIL)
+        target = self.root / "raw.json"
+        for name, contents, message in (
+            ("changed.eml", MAIL.replace("send the proposal", "call instead"), "conflicting records"),
+            ("malformed.eml", MAIL.replace("Wed, 15 May 2030 09:00:00 -0400", "tomorrow"), "invalid email Date"),
+            ("bad.ics", "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR\n", "unterminated VEVENT"),
+            ("missing.eml", None, "No such file or directory"),
+        ):
+            with self.subTest(name=name):
+                path = self.root / name
+                if contents is not None:
+                    path.write_text(contents)
+                with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as exc:
+                    self.cli("ingest", primary, path, "--output", target)
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn(name, error.getvalue())
+                self.assertIn(message, error.getvalue())
+                self.assertFalse(target.exists())
+
+    def test_demo_replays_commitment_states_and_refuses_overwrite(self):
+        workspace = self.root / "demo"
+        output = self.cli("demo", workspace)
+        self.assertEqual([(r["state"], r["deadline"]) for r in output["stages"]],
+                         [("guess", "2030-05-17"), ("supported", "2030-05-17"), ("confirmed", "2030-05-20")])
+        pack = Path(output["pack"]).read_text()
+        self.assertIn("2030-05-20 (Monday)", output["recall"])
+        self.assertIn("Two locations", pack)
+        self.assertNotIn("2030-05-17 (Friday)", pack)
+        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit):
+            self.cli("demo", workspace)
+        self.assertIn("choose a fresh workspace for the demo", error.getvalue())
+        self.assertEqual(Path(output["pack"]).read_text(), pack)
+        existing = self.root / "existing"
+        existing.mkdir()
+        owner_file = existing / "owner.md"
+        owner_file.write_text("owner content")
+        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit):
+            self.cli("demo", existing)
+        self.assertIn("choose a fresh workspace", error.getvalue())
+        self.assertEqual(list(existing.iterdir()), [owner_file])
+        self.assertEqual(owner_file.read_text(), "owner content")
+
+    def test_example_apps_serve_current_cards_and_never_accept_writes(self):
+        workspace = self.root / "demo"
+        self.cli("demo", workspace)
+        state = workspace / "artifacts" / "memory.json"
+        original = state.read_bytes()
+        for app in ("chase", "morning-brief"):
+            with app_server(workspace, app, 0) as server:
+                thread = Thread(target=server.serve_forever)
+                thread.start()
+                try:
+                    url = f"http://127.0.0.1:{server.server_port}/api/data"
+                    with urlopen(url, timeout=3) as response:
+                        card, = loads(response.read())["cards"]
+                    self.assertEqual(card["person"], "Dana (Northside Dental)")
+                    self.assertEqual(card["deadline"], "2030-05-20")
+                    self.assertEqual({r["value"] for r in card["items"]}, {"2030-05-20", "Two locations"})
+                    self.assertEqual("draft" in card, app == "chase")
+                    with self.assertRaises(HTTPError) as blocked:
+                        urlopen(Request(url, headers={"Host": "foreign.example.invalid"}), timeout=3)
+                    self.assertEqual(blocked.exception.code, 403)
+                    with self.assertRaises(HTTPError) as blocked:
+                        urlopen(Request(url, method="POST"), timeout=3)
+                    self.assertEqual(blocked.exception.code, 501)
+                finally:
+                    server.shutdown()
+                    thread.join()
+        self.assertEqual(state.read_bytes(), original)

@@ -6,6 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "contexify"
 version = "0.1.0"
 description = "Local, relationship-first memory tools for personal agents"
+readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dependencies = []
 
@@ -17,3 +19,6 @@ contexify = "contexify.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+contexify = ["agent_assets/*.md", "agent_assets/*.json", "agent_assets/*/*.md"]
