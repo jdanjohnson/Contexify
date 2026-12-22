@@ -41,8 +41,8 @@ def usable(sources):
     return [row for row in sources if row["id"] in visible]
 
 
-def extraction(sources, path, model):
-    items = usable(sources)
+def extraction(sources, path, model, *, eligible=None):
+    items = usable(sources) if eligible is None else eligible
     batches = [items[i:i + 12] for i in range(0, len(items), 12)]
     prompt = skill_prompt()
     t0 = perf_counter()
@@ -67,10 +67,10 @@ def extraction(sources, path, model):
     return output, usage(results), perf_counter() - t0
 
 
-def raw_docs(sources):
+def raw_docs(sources, *, eligible=None):
     return [
         Document(row["id"], f"{row['observed'][:10]} · {row['kind']} · {row['text']}", (row["id"],))
-        for row in usable(sources)
+        for row in (usable(sources) if eligible is None else eligible)
     ]
 
 
@@ -112,13 +112,15 @@ def evaluation(task, result, docs):
     valid = {source for doc in docs for source in doc.sources}
     gold = set(task["sources"])
     leaked = any(re.search(term, answer, re.I) for term in task.get("forbidden", ()))
-    correct = (all(re.search(term, answer, re.I) for term in task["required"]) and not leaked
+    required_matches = sum(bool(re.search(term, answer, re.I)) for term in task["required"])
+    correct = (required_matches == len(task["required"]) and not leaked
                and not any(re.search(term, answer, re.I) for term in task.get("wrong", ())))
     citation_good = len(citing & gold) / len(citing) if citing else 0
     return {
         "answer": answer, "citations": citations, "pass": correct,
         "grounded_pass": correct and (not gold or bool(citing & gold)) and citing <= valid,
         "citation_precision": citation_good, "leak": leaked,
+        "required_matches": required_matches, "required_count": len(task["required"]),
     }
 
 
@@ -139,18 +141,30 @@ def metrics(rows):
     }
 
 
-def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times=None):
+def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times=None,
+           trace_sources=None):
     def answer(item):
         task, docs, retrieval_ms = item
         context, included = bounded_context(docs)
         prompt = f"Date: {as_of}\nQuestion: {task['query']}\n\nMemory:\n{context}"
-        result = cached_call(path / "answer" / name / f"{task['id']}.json", model, SYSTEM, prompt, max_tokens=500)
-        return {
+        system = SYSTEM
+        if trace_sources is not None:
+            system += " Attach exact source IDs in square brackets next to each factual assertion in answer."
+        result = cached_call(path / "answer" / name / f"{task['id']}.json", model, system, prompt, max_tokens=500)
+        row = {
             "task": task["id"], "retrieval_ms": retrieval_ms, "response": result,
             "category": task.get("category", "uncategorized"), "case": task.get("case", task["id"]),
             "retrieved": [asdict(doc) for doc in docs],
             **retr_score(docs, task), **evaluation(task, result, included),
         }
+        if trace_sources is not None:
+            from .trace import trace_answer
+
+            packed = {source for doc in included for source in doc.sources}
+            trace, judge = trace_answer(path / "judge" / name / f"{task['id']}.json", model, task,
+                                       row, trace_sources, packed, as_of)
+            row.update(trace, judge=judge, suite=task["suite"])
+        return row
 
     # SQLite indexes belong to the calling thread; perform lookups here, then parallelize API calls.
     lookups = []
@@ -335,12 +349,19 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--size", type=int, default=100)
     parser.add_argument("--expanded", action="store_true")
+    parser.add_argument("--timeline", action="store_true")
     parser.add_argument("--mem0-workers", type=int, choices=range(1, 13), default=1)
     parser.add_argument("--systems", choices=("local", "mem0", "graphiti", "scale", "loop", "replay", "reanswer"),
                         default="local")
     args = parser.parse_args()
     embedder = load_embedder(args.embeddings)
-    if args.systems == "scale":
+    if args.timeline:
+        if args.systems not in ("local", "mem0", "graphiti"):
+            parser.error("--timeline requires --systems local, mem0 or graphiti")
+        from .staged import run_timeline
+
+        run_timeline(args, embedder)
+    elif args.systems == "scale":
         scale(args, embedder)
     elif args.systems == "replay":
         replay_scale(args, embedder)

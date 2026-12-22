@@ -17,7 +17,7 @@ def paired_interval(first, second, *, draws=5000):
         raise ValueError("systems must be scored on the same tasks")
     clusters = defaultdict(list)
     for (seed, case, task), outcome in first.items():
-        cluster = (None if case == "northside-suite" else seed, case)
+        cluster = (None if case == "northside-suite" or case.startswith("timeline-") else seed, case)
         clusters[cluster].append(int(outcome) - int(second[seed, case, task]))
     blocks = [(sum(values), len(values)) for values in clusters.values()]
     if len(blocks) < 2:
@@ -43,6 +43,105 @@ def ingest(result):
     if "extraction_seconds" in result:
         return result["extraction_seconds"] + result["ingest_seconds"], result["extraction_usage"]
     return result.get("ingest_seconds", result.get("shared_index_build_seconds", 0)), result.get("ingest_usage", {})
+
+
+def fact_metrics(rows):
+    def total(key):
+        return sum(row[key] for row in rows)
+
+    eligible = [r for r in rows if "recall" in r]
+    claims = total("claims")
+    return {
+        "tasks": len(rows),
+        "rule_passes": total("pass"),
+        "semantic_passes": total("semantic_pass"),
+        "rule_judge_agree": sum(r["pass"] == r["semantic_pass"] for r in rows),
+        "hit": mean(r["hit"] for r in eligible) if eligible else None,
+        "recall": mean(r["recall"] for r in eligible) if eligible else None,
+        "mrr": mean(r["rr"] for r in eligible) if eligible else None,
+        "required": (total("required_matches"), total("required_count")),
+        "accuracy": (total("correct_claims"), claims),
+        "wrong": (total("wrong_claims"), claims),
+        "unverified": (total("unverified_claims"), claims),
+        "precision": (total("supported_links"), total("citation_links")),
+        "support": (total("traced_claims"), claims),
+        "unsupported": (claims - total("traced_claims"), claims),
+        "gold_coverage": (total("cited_gold_ids"), total("gold_ids")),
+        "leaks": total("leak"),
+    }
+
+
+def percentage(ratio):
+    n, d = ratio
+    return f"{n}/{d} ({n / d:.1%})" if d else "—"
+
+
+def print_fact_table(rows_by_system):
+    print("| System | Hit/Recall/MRR@8 | Rule pass | Semantic pass | Required matched | Correct claims | Wrong | Unverified | Citation precision | Support recall | Unsupported facts | Gold coverage | Rule/judge agreement | Leaks |")
+    print("|---|" + "---:|" * 13)
+    for name, rows in rows_by_system.items():
+        m = fact_metrics(rows)
+        retrieval = "/".join(f"{m[k]:.3f}" if m[k] is not None else "—" for k in ("hit", "recall", "mrr"))
+        fields = [percentage((m[k], m["tasks"])) for k in ("rule_passes", "semantic_passes")]
+        fields += [percentage(m[k]) for k in ("required", "accuracy", "wrong", "unverified", "precision",
+                                              "support", "unsupported", "gold_coverage")]
+        print(f"| {name} | {retrieval} | " + " | ".join(fields) +
+              f" | {percentage((m['rule_judge_agree'], m['tasks']))} | {m['leaks']} |")
+
+
+def report_timeline(runs):
+    for suite in ("existing", "loop", "combined"):
+        print(f"\n## {suite.title()}\n")
+        matches = {name: [(seed, r) for seed, run in runs.items() for r in run[name]["rows"]
+                          if suite == "combined" or r["suite"] == suite] for name in SYSTEMS}
+        rows = {name: [r for _, r in matched] for name, matched in matches.items()}
+        print_fact_table(rows)
+        for subset in ("category", "checkpoint"):
+            print(f"\n{subset.title()} breakdown (rule / semantic passes):\n")
+            print("| " + subset.title() + " | " + " | ".join(SYSTEMS) + " |")
+            print("|---|" + "---:|" * len(SYSTEMS))
+            for key in sorted({r[subset] for r in rows["contexify"]}):
+                parts = [[r for r in rows[name] if r[subset] == key] for name in SYSTEMS]
+                cells = [f"{sum(r['pass'] for r in batch)} / {sum(r['semantic_pass'] for r in batch)} of {len(batch)}"
+                         for batch in parts]
+                print(f"| {key} | " + " | ".join(cells) + " |")
+        for measure in ("pass", "semantic_pass"):
+            print(f"\nPaired 95% intervals ({measure}):\n")
+            outcomes = {name: {(seed, r["case"], r["task"]): r[measure] for seed, r in matched}
+                        for name, matched in matches.items()}
+            for name in SYSTEMS:
+                if name == "contexify":
+                    continue
+                a, b = outcomes["contexify"], outcomes[name]
+                diff = mean(a.values()) - mean(b.values())
+                low, high = paired_interval(a, b)
+                print(f"- Contexify − {name}: {100 * diff:+.1f} pp [{100 * low:+.1f}, {100 * high:+.1f}]")
+    print("\n## Deadline spot-check\n")
+    print("| System | Date + attached gold | Agree with semantic pass + all claims traced |")
+    print("|---|---:|---:|")
+    for name in SYSTEMS:
+        sample = [r for run in runs.values() for r in run[name]["rows"] if r["deadline_spot"] is not None]
+        agrees = sum(r["deadline_spot"] == (r["semantic_pass"] and r["claims"] > 0
+                                           and r["traced_claims"] == r["claims"]) for r in sample)
+        print(f"| {name} | {sum(r['deadline_spot'] for r in sample)}/{len(sample)} | {agrees}/{len(sample)} |")
+    print("\n## Ingest and usage\n")
+    print("| Seed | System | Ingest seconds | Ingest input / output tokens | Ingest cost | Answer cost | Judge cost |")
+    print("|---|---|---:|---:|---:|---:|---:|")
+    spend = 0
+    for seed, run in runs.items():
+        for name in SYSTEMS:
+            result = run[name]
+            checkpoints = result["checkpoints"].values()
+            seconds = sum(block.get("ingest_seconds", 0) for block in checkpoints)
+            shared = " shared" if any(block.get("shared_index") for block in checkpoints) else ""
+            counts = [sum(c.get("ingest_usage", {}).get(key, 0) for c in checkpoints)
+                      for key in ("prompt_tokens", "completion_tokens", "cost")]
+            answer, judge = [sum(row[k].get("usage", {}).get("cost", 0) or 0 for row in result["rows"])
+                             for k in ("response", "judge")]
+            spend += counts[2] + answer + judge
+            print(f"| {seed} | {name} | {seconds:.2f}{shared} | {counts[0]:,} / {counts[1]:,} | "
+                  f"${counts[2]:.4f} | ${answer:.4f} | ${judge:.4f} |")
+    print(f"\nProvider-reported total: ${spend:.4f}")
 
 
 def report(runs):
@@ -92,8 +191,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("seeds", nargs="+", type=int)
+    parser.add_argument("--timeline", action="store_true")
     args = parser.parse_args()
-    report(load_runs(args.root, args.seeds))
+    (report_timeline if args.timeline else report)(load_runs(args.root, args.seeds))
 
 
 if __name__ == "__main__":

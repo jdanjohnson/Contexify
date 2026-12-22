@@ -2,6 +2,14 @@
 
 This measures how well memory helps an agent do a small set of owner-operator tasks, not whether a system can find a similar passage. The main suite asks about a client follow-up, last touch and relationship history, a tentative introduction versus a commitment, a correction in a fresh chat, a morning-brief item, business services, a stale plan, conflicting dates, similar contacts, and a private detail.
 
+## Incremental benchmark
+
+The [frozen workload and rubric](benchmarks/TIMELINE-RUBRIC.md) add 30 questions per seed: ten patterns repeated at three monthly checkpoints. Questions omit contact and company names, while narrow topics make the intended ranking or follow-up checkable. Each seed appends 39 fictional records to its original 1,000, and runs the unchanged 72 questions at the final checkpoint. In total there are 204 scored answers per system, not 204 independent tasks.
+
+At each checkpoint raw search appends only newly eligible records to its shared FTS/vector index; Contexify extracts only those records, accumulates proposals, and rebuilds the dated artifacts and their index. Mem0 adds records with its native per-record inference; Graphiti adds episodes with its native bulk API to the same per-seed graph group, which resolves against existing graph state. No system receives future records or prior chat turns. All seven share the model, answer instructions, top-eight limit and byte cap specified below. Each answer has an independent blinded grading call; its source text is used for grading only.
+
+The framework scores **recall**, **fact accuracy**, and **traceability** separately. High retrieval recall does not show that the answer is correct. An accurate statement is not traced unless its attached, supplied citation supports it. The judge may miss or split assertions differently, and its view of evidence is limited to frozen gold, packed, and cited originals; neither it nor the spot check is human validation.
+
 ## Method
 
 - **Expanded data:** Seeds 42 and 97 each generate 1,000 fictional records and 72 tasks. Each retains the original 12-task suite and adds eight distinct client cases plus seeded distractors. The cases vary people, businesses, dates, and scopes, but share task templates. Follow-ups, relationship history, similar names, promises, corrections, and briefs account for 53 of the 72 tasks per seed. Sources include emails, calendar events, meeting notes, and explicit owner corrections. Eighteen restricted originals or copies per seed are excluded before ingestion. Answer keys in [the fixture generator](benchmarks/fixture.py) and [expanded workload](benchmarks/workload.py) never enter extraction or answering prompts.
@@ -125,3 +133,20 @@ python -m benchmarks.report "$OUT" 42 97
 ```
 
 The runner writes per-task answers, source references, pass flags, aggregate metrics, and timing as JSON. Treat its task and replay reports as diagnostics: the persona and the rubric are small, not independent or held out, and not a basis for claiming general superiority. The answering model receives no action tools. The negative privacy result does not audit all routes or provide an access-control guarantee.
+
+For the incremental comparison, use fresh output directories and start Neo4j as above:
+
+```sh
+OUT=.benchmark-runs/timeline-reproduction
+for seed in 42 97; do
+  python -m benchmarks.timeline --seed "$seed" "$OUT/$seed/fixture"
+  python -m benchmarks.run --timeline --systems local --size 1000 --seed "$seed" \
+    --embeddings "$MODEL_DIR" --output "$OUT/$seed"
+  for system in mem0 graphiti; do
+    .compare-venv/bin/python -m benchmarks.run --timeline --systems "$system" --size 1000 \
+      --seed "$seed" --mem0-workers 8 --embeddings "$MODEL_DIR" --output "$OUT/$seed"
+  done
+done
+python -m benchmarks.report --timeline "$OUT" 42 97
+docker stop contexify-neo4j
+```

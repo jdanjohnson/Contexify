@@ -160,6 +160,11 @@ class EngineTest(unittest.TestCase):
                    Stub()) as index:
             self.assertEqual(index.query("proposal", mode="hybrid")[0][0].id, "d1")
             self.assertEqual(index.query("proposal", mode="vector")[0][0].id, "d1")
+        with Index([], Stub()) as index:
+            index.add([Document("d2", "Erin and Ana")])
+            index.add([Document("d1", "Dana confirmed a proposal")])
+            for mode in ("keyword", "vector", "hybrid"):
+                self.assertEqual(index.query("proposal", mode=mode)[0][0].id, "d1")
         self.assertEqual([row.id for row, _ in match_lessons("proposal", [
             Lesson("yes", "Discuss this", ("proposal",), True),
             Lesson("no", "proposal", approved=False),

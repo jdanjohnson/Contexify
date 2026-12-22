@@ -23,7 +23,7 @@ def capture(response, records):
 
 
 @contextmanager
-def mem0(args, sources, model):
+def mem0_store(args, model):
     os.environ["MEM0_TELEMETRY"] = "False"
     from httpx import Client
     from mem0 import Memory
@@ -75,17 +75,19 @@ def mem0(args, sources, model):
             memory = Memory(config)
         memory.llm.client.close()
         memory.llm.client = OpenAI(**options, http_client=http)
-        t0 = perf_counter()
-        def ingest(row):
+        def add_record(row):
             memory.add(f"{row['observed'][:10]} · {row['kind']} · {row['text']}", user_id="fictional-owner",
                        metadata={"source_id": row["id"]}, infer=True)
 
-        with ThreadPoolExecutor(max_workers=args.mem0_workers) as pool:
-            for i in range(0, len(sources), args.mem0_workers):
-                list(pool.map(ingest, sources[i:i + args.mem0_workers]))
-                if i // 50 != (i + args.mem0_workers) // 50 or i + args.mem0_workers >= len(sources):
-                    print(f"Mem0 ingested {min(i + args.mem0_workers, len(sources))}/{len(sources)} records", flush=True)
-        ingest_seconds = perf_counter() - t0
+        def ingest(sources):
+            offset, start = len(records), perf_counter()
+            with ThreadPoolExecutor(max_workers=args.mem0_workers) as pool:
+                for i in range(0, len(sources), args.mem0_workers):
+                    list(pool.map(add_record, sources[i:i + args.mem0_workers]))
+                    n = min(i + args.mem0_workers, len(sources))
+                    if i // 50 != n // 50 or n == len(sources):
+                        print(f"Mem0 ingested {n}/{len(sources)} records", flush=True)
+            return {"ingest_seconds": perf_counter() - start, "ingest_usage": usage(records[offset:])}
 
         def lookup(query):
             rows = memory.search(query, user_id="fictional-owner", limit=LIMIT, rerank=False)["results"]
@@ -93,13 +95,13 @@ def mem0(args, sources, model):
                     for row in rows if (row.get("metadata") or {}).get("source_id")]
 
         try:
-            yield lookup, {"ingest_seconds": ingest_seconds, "ingest_usage": usage(records)}
+            yield ingest, lookup
         finally:
             vector_store.close()
 
 
 @contextmanager
-def graphiti(args, sources, model):
+def graphiti_store(args, model):
     os.environ["GRAPHITI_TELEMETRY_ENABLED"] = "false"
     from graphiti_core import Graphiti
     from graphiti_core.cross_encoder.client import CrossEncoderClient
@@ -133,12 +135,6 @@ def graphiti(args, sources, model):
         capture(response, records)
 
     group = "contexify-" + uuid4().hex
-    items = [
-        RawEpisode(name=row["id"], content=f"{row['observed'][:10]} · {row['kind']} · {row['text']}",
-                   source_description="fictional operator record", source=EpisodeType.text,
-                   reference_time=utc(row["observed"]))
-        for row in sources
-    ]
     loop = asyncio.new_event_loop()
     try:
         async def open_graph():
@@ -154,21 +150,37 @@ def graphiti(args, sources, model):
                 embedder=Embed(), cross_encoder=Rank(), max_coroutines=12,
             )
             try:
-                t0 = perf_counter()
                 await graph.build_indices_and_constraints()
-                episodes = []
-                for i in range(0, len(items), 125):
-                    result = await graph.add_episode_bulk(items[i:i + 125], group_id=group)
-                    episodes.extend(result.episodes)
-                    print(f"Graphiti ingested {len(episodes)}/{len(items)} records", flush=True)
-                return graph, client, episodes, perf_counter() - t0
+                return graph, client
             except BaseException:
                 await graph.close()
                 await client.close()
                 raise
 
-        graph, client, related, ingest_seconds = loop.run_until_complete(open_graph())
-        episodes = {episode.uuid: episode.name for episode in related}
+        start = perf_counter()
+        graph, client = loop.run_until_complete(open_graph())
+        setup_seconds = perf_counter() - start
+        episodes = {}
+
+        async def add_items(items):
+            for i in range(0, len(items), 125):
+                result = await graph.add_episode_bulk(items[i:i + 125], group_id=group)
+                episodes.update({episode.uuid: episode.name for episode in result.episodes})
+                print(f"Graphiti ingested {min(i + 125, len(items))}/{len(items)} records", flush=True)
+
+        def ingest(sources):
+            nonlocal setup_seconds
+            offset, start = len(records), perf_counter()
+            items = [
+                RawEpisode(name=row["id"], content=f"{row['observed'][:10]} · {row['kind']} · {row['text']}",
+                           source_description="fictional operator record", source=EpisodeType.text,
+                           reference_time=utc(row["observed"]))
+                for row in sources
+            ]
+            loop.run_until_complete(add_items(items))
+            seconds = perf_counter() - start + setup_seconds
+            setup_seconds = 0
+            return {"ingest_seconds": seconds, "ingest_usage": usage(records[offset:])}
 
         def lookup(query):
             edges = loop.run_until_complete(graph.search(query, group_ids=[group], num_results=LIMIT))
@@ -178,7 +190,7 @@ def graphiti(args, sources, model):
             ) for edge in edges]
 
         try:
-            yield lookup, {"ingest_seconds": ingest_seconds, "ingest_usage": usage(records)}
+            yield ingest, lookup
         finally:
             loop.run_until_complete(graph.close())
             loop.run_until_complete(client.close())
@@ -186,5 +198,11 @@ def graphiti(args, sources, model):
         loop.close()
 
 
+def protocol_store(args, model):
+    return {"mem0": mem0_store, "graphiti": graphiti_store}[args.systems](args, model)
+
+
+@contextmanager
 def protocol(args, sources, model):
-    return {"mem0": mem0, "graphiti": graphiti}[args.systems](args, sources, model)
+    with protocol_store(args, model) as (ingest, lookup):
+        yield lookup, ingest(sources)

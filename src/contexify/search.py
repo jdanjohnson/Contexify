@@ -44,23 +44,39 @@ def _unit_vectors(model, texts):
 
 class Index:
     def __init__(self, documents, model=None):
-        self.rows = [
+        self.rows = []
+        self.model = model
+        self.vectors = None
+        self.db = sqlite3.connect(":memory:")
+        try:
+            self.db.execute("CREATE VIRTUAL TABLE chunks USING fts5(body)")
+            self.add(documents)
+        except Exception:
+            self.db.close()
+            raise
+
+    def add(self, documents):
+        rows = [
             Document(doc.id, chunk, doc.sources)
             for doc in sorted(documents, key=lambda d: (d.id, d.text, d.sources))
             for chunk in chunks(doc.text)
         ]
-        self.db = sqlite3.connect(":memory:")
-        try:
-            self.db.execute("CREATE VIRTUAL TABLE chunks USING fts5(body)")
-            self.db.executemany(
-                "INSERT INTO chunks(rowid, body) VALUES (?, ?)",
-                ((i + 1, row.text) for i, row in enumerate(self.rows)),
-            )
-            self.model = model
-            self.vectors = _unit_vectors(model, [row.text for row in self.rows]) if model and self.rows else None
-        except Exception:
-            self.db.close()
-            raise
+        if not rows:
+            return
+        vectors = self.vectors
+        if self.model:
+            added = _unit_vectors(self.model, [row.text for row in rows])
+            if vectors is not None:
+                import numpy as np
+
+                added = np.concatenate((vectors, added))
+            vectors = added
+        self.db.executemany(
+            "INSERT INTO chunks(rowid, body) VALUES (?, ?)",
+            ((i, row.text) for i, row in enumerate(rows, len(self.rows) + 1)),
+        )
+        self.rows.extend(rows)
+        self.vectors = vectors
 
     def close(self):
         self.db.close()

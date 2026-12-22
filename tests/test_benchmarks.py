@@ -1,14 +1,44 @@
 import unittest
 
 from benchmarks.fixture import generate, tasks
-from benchmarks.report import paired_interval
+from benchmarks.report import fact_metrics, paired_interval
 from benchmarks.run import bounded_context, evaluation, retr_score, usable
+from benchmarks.staged import checkpoints
 from benchmarks.timeline import PEOPLE, timeline
+from benchmarks.trace import score
 from benchmarks.workload import expanded
 from contexify.search import Document
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_checkpoint_deltas_do_not_reingest_or_see_future_evidence(self):
+        records, stages = timeline(1000, 97)
+        seen = set()
+        for _, day, _, _, eligible, delta in checkpoints(records, stages):
+            ids = {row["id"] for row in delta}
+            self.assertFalse(seen & ids)
+            self.assertTrue(all(row["observed"][:10] <= str(day) for row in delta))
+            seen.update(ids)
+            self.assertEqual(seen, eligible.keys())
+        self.assertEqual(seen, {row["id"] for row in usable(records)})
+
+    def test_trace_requires_attached_and_packed_support(self):
+        task = {"required": ["Monday"], "sources": ["current"]}
+        answer = {"answer": "Monday [current]. It was sent [old].", "citations": ["current", "old"],
+                  "leak": False}
+        grade = {"complete": True, "claims": [
+            {"accuracy": "correct", "cited": ["current"], "supports": ["current"]},
+            {"accuracy": "wrong", "cited": ["old"], "supports": ["old"]},
+        ]}
+        result = score(task, answer, grade, {"current"}, {"current", "old"})
+        self.assertEqual((result["citation_links"], result["supported_links"],
+                          result["traced_claims"], result["wrong_claims"]), (2, 1, 1, 1))
+        self.assertFalse(result["semantic_pass"])
+        metrics = fact_metrics([dict(result, **{"pass": True}, leak=False, required_matches=1,
+                                     required_count=1, hit=True, recall=0.5, rr=1)])
+        self.assertEqual((metrics["recall"], metrics["accuracy"], metrics["support"],
+                          metrics["rule_judge_agree"]), (0.5, (1, 2), (1, 2), 0))
+
     def test_timeline_preserves_original_questions_and_checkpoint_evidence(self):
         for seed, people in PEOPLE.items():
             records, stages = timeline(1000, seed)
