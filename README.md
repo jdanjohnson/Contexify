@@ -81,12 +81,11 @@ The same loop applies to relationships and working preferences: run the [sync sk
 
 [View the Memory Audit screenshot](docs/assets/memory-audit.webp) · [Memory Audit guide](docs/memory-audit.md)
 
-| Chase | Morning Brief |
-| --- | --- |
-| ![Chase follow-up board with Dana’s proposal and a draft for review](docs/assets/chase.webp) | ![Morning Brief showing the next follow-up and its evidence](docs/assets/morning-brief.webp) |
-| Review follow-ups and drafts. Nothing auto-sends. | Review one follow-up at a time. Moving on doesn't close it. |
+**Morning Brief** — Review one person’s open follow-ups at a time, with their sources. Moving on doesn’t close them.
 
-All three apps are optional and bind to loopback. To open another app, stop the current one or choose a different `--port`, then replace `memory` in the command with `chase` or `morning-brief`.
+![Morning Brief showing Dana’s confirmed follow-up and its evidence](docs/assets/morning-brief.webp)
+
+Both apps are optional and bind to loopback. To open Morning Brief, stop Memory Audit or choose a different `--port`, then replace `memory` in the command with `morning-brief`.
 
 ## What’s in the box
 
@@ -124,7 +123,7 @@ In a separate one-shot loop suite, Contexify had the highest **Recall@8 (0.842)*
 
 ## Roadmap & contributing
 
-**Available now:** local engine, offline demo, starter skills, and the three review apps. **Next:** more agent-specific setup examples and source adapters.
+**Available now:** local engine, offline demo, starter skills, Memory Audit, and Morning Brief. **Next:** more agent-specific setup examples and source adapters.
 
 Try [the runnable example](examples/README.md), read the [contribution guide](CONTRIBUTING.md), or open an issue with a fictional reproduction. Please don’t attach real inboxes, calendars, or meeting notes. For private reporting, see the [security policy](SECURITY.md).
 

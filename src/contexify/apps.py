@@ -1,6 +1,7 @@
-"""Local, read-only example apps for a built workspace."""
+"""Local, read-only Morning Brief for a built workspace."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 import re
 from urllib.parse import urlsplit
 
@@ -17,10 +18,9 @@ def web_link(link):
         return False
 
 
-def app_data(view, app):
+def brief_data(view):
     people = {row["person"]: row for row in view["relationships"]}
     overrides = view.get("overrides", {})
-    links = view.get("source_links", {})
     cards = {}
     for row in active_claims(view):
         person = row["subject"]
@@ -35,29 +35,26 @@ def app_data(view, app):
             "last_touch": relation.get("last_touch"), "items": [],
         })
         item = {key: row[key] for key in ("field", "value", "kind", "state", "sources")}
-        if app == "chase":
-            item["source_links"] = {ref: links[ref] for ref in item["sources"] if web_link(links.get(ref))}
         card["items"].append(item)
-    for person, card in cards.items():
+    for card in cards.values():
         dates = [
             day for item in card["items"]
             if item["state"] in {"confirmed", "supported"} and "deadline" in item["field"].casefold()
             for day in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", item["value"])
         ]
         card["deadline"] = min(dates, default=None)
-        if app == "chase":
-            first_name = person.split()[0]
-            card["draft"] = f"Hi {first_name}, thanks for connecting. I'd like to follow up on our next steps."
     ranked = sorted(cards.values(), key=lambda c: (c["deadline"] or "9999-12-31",
                                                     -(c["strength"] or 0), c["person"]))
     return {"as_of": view["as_of"], "cards": ranked}
 
 
-def app_server(workspace, app, port):
-    title = {"chase": "Chase", "morning-brief": "Morning Brief"}[app]
+def brief_server(workspace, port):
     state = workspace / "artifacts" / "memory.json"
     if not state.is_file():
         raise ValueError("build the workspace or run contexify demo first")
+    assets = files("contexify").joinpath("memory_ui")
+    pages = {"/": ("brief.html", "text/html"), "/theme.css": ("theme.css", "text/css"),
+             "/brief.js": ("brief.js", "text/javascript")}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -65,13 +62,12 @@ def app_server(workspace, app, port):
                                                 f"localhost:{self.server.server_port}"}:
                 self.send_error(403)
                 return
-            if self.path == "/":
-                self.respond("text/html", HTML.replace("APP_TITLE", title))
-            elif self.path == "/app.js":
-                self.respond("text/javascript", SCRIPT)
+            if self.path in pages:
+                name, mime = pages[self.path]
+                self.respond(mime, assets.joinpath(name).read_text(encoding="utf-8"))
             elif self.path == "/api/data":
                 try:
-                    body = dumps(app_data(read_json(state), app))
+                    body = dumps(brief_data(read_json(state)))
                 except (ValueError, KeyError, OSError):
                     self.send_error(503, "Workspace artifacts unavailable")
                     return
@@ -88,72 +84,8 @@ def app_server(workspace, app, port):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; script-src 'self'; connect-src 'self'; "
-                             "style-src 'unsafe-inline'; frame-ancestors 'none'")
+                             "style-src 'self'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(contents)
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
-
-
-HTML = """<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>APP_TITLE</title>
-<style>
-body{max-width:44rem;margin:3rem auto;padding:0 1rem;font:1rem/1.55 system-ui;color:#202a2a;background:#f6f5f0}
-article{background:white;padding:1rem 1.5rem;border:1px solid #ddd;border-radius:.7rem;margin:1rem 0;min-width:0;overflow-wrap:anywhere}
-button{font:inherit;padding:.35rem .8rem} small{display:block;overflow-wrap:anywhere}
-</style>
-<h1 id="title">APP_TITLE</h1><p id="date"></p><main id="cards" aria-live="polite"></main>
-<script src="/app.js" defer></script></html>
-"""
-
-SCRIPT = """'use strict';
-const board = document.querySelector('#cards');
-const brief = document.querySelector('#title').textContent === 'Morning Brief';
-function add(parent, tag, text) {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  parent.append(node);
-  return node;
-}
-fetch('/api/data').then(response => {
-  if (!response.ok) throw Error('Workspace unavailable');
-  return response.json();
-}).then(({as_of, cards}) => {
-  document.querySelector('#date').textContent = 'Workspace as of ' + as_of;
-  function show(offset) {
-    board.replaceChildren();
-    const shown = brief ? cards.slice(offset, offset + 1) : cards;
-    if (!shown.length) add(board, 'p', 'No more open follow-ups.');
-    for (const card of shown) {
-      const article = add(board, 'article', '');
-      add(article, 'h2', card.person);
-      if (card.strength !== null) add(article, 'p', 'Relationship strength: ' + card.strength + '/100');
-      if (card.last_touch) add(article, 'p', 'Last contact: ' + card.last_touch);
-      for (const item of card.items) {
-        add(article, 'p', item.state + ' · ' + item.kind + ' · ' + item.field + ': ' + item.value);
-        const sources = add(article, 'small', 'Sources: ');
-        for (const [i, ref] of item.sources.entries()) {
-          if (i) sources.append(', ');
-          const link = Object.hasOwn(item.source_links || {}, ref) && item.source_links[ref];
-          if (link) {
-            const source = add(sources, 'a', ref);
-            source.href = link;
-            source.target = '_blank';
-            source.rel = 'noopener noreferrer';
-          } else {
-            sources.append(ref);
-          }
-        }
-      }
-      if (card.draft) {
-        const details = add(article, 'details', '');
-        add(details, 'summary', 'Review draft (not sent)');
-        add(details, 'p', card.draft);
-      }
-    }
-    if (brief && shown.length) add(board, 'button', 'Next (leave task open)').onclick = () => show(offset + 1);
-  }
-  show(0);
-}).catch(() => add(board, 'p', 'Could not load this workspace.'));
-"""
