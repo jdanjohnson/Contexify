@@ -39,16 +39,20 @@ SCHEMA = object_schema({
 })
 
 
+def attached_ids(text):
+    return {part.strip() for group in re.findall(r"\[([^\[\]]+)\]", text)
+            for part in group.split(",")}
+
+
 def score(task, answer, grade, packed, eligible):
     claims = grade["claims"]
     correct = sum(c["accuracy"] == "correct" for c in claims)
     wrong = sum(c["accuracy"] == "wrong" for c in claims)
     links = supported_links = traced = 0
-    attached = set(re.findall(r"\[([^\[\]]+)\]", answer["answer"]))
-    attached_ids = {part.strip() for group in attached for part in group.split(",")}
+    attached = attached_ids(answer["answer"])
     for claim in claims:
-        cited = set(claim["cited"])
-        supports = set(claim["supports"]) & cited & packed & eligible & attached_ids
+        cited = set(claim["cited"]) & attached
+        supports = set(claim["supports"]) & cited & packed & eligible
         links += len(cited)
         supported_links += len(supports)
         traced += bool(supports)
@@ -59,9 +63,9 @@ def score(task, answer, grade, packed, eligible):
         "claims": len(claims), "correct_claims": correct, "wrong_claims": wrong,
         "unverified_claims": len(claims) - correct - wrong, "traced_claims": traced,
         "citation_links": links, "supported_links": supported_links,
-        "gold_ids": len(gold), "cited_gold_ids": len(gold & reported & packed & attached_ids),
+        "gold_ids": len(gold), "cited_gold_ids": len(gold & reported & packed & attached),
         "deadline_spot": (bool(re.search(task["required"][0], answer["answer"], re.I))
-                          and bool(gold & packed & reported & attached_ids))
+                          and bool(gold & packed & reported & attached))
         if task.get("case") == "timeline-deadline" else None,
     }
 
@@ -70,8 +74,7 @@ def trace_answer(path, model, task, answer, eligible, packed, as_of):
     packed = set(packed)
     citations = set(answer["citations"])
     gold = set(task["sources"])
-    attached = {part.strip() for group in re.findall(r"\[([^\[\]]+)\]", answer["answer"])
-                for part in group.split(",")}
+    attached = attached_ids(answer["answer"])
     evidence = sorted((gold | packed | citations | attached) & eligible.keys())
     prompt = dumps({
         "checkpoint": str(as_of), "question": task["query"], "answer": answer["answer"],

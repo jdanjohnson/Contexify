@@ -38,6 +38,8 @@ class BenchmarkTest(unittest.TestCase):
                                      required_count=1, hit=True, recall=0.5, rr=1)])
         self.assertEqual((metrics["recall"], metrics["accuracy"], metrics["support"],
                           metrics["rule_judge_agree"]), (0.5, (1, 2), (1, 2), 0))
+        answer["answer"] = "Monday. It was sent."
+        self.assertEqual(score(task, answer, grade, {"current"}, {"current", "old"})["citation_links"], 0)
 
     def test_timeline_preserves_original_questions_and_checkpoint_evidence(self):
         for seed, people in PEOPLE.items():

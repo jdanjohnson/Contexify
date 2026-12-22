@@ -8,6 +8,8 @@ from statistics import mean, median
 
 from contexify.workspace import read_json
 
+from .trace import attached_ids
+
 
 SYSTEMS = ("none", "keyword", "vector", "hybrid", "contexify", "graphiti", "mem0")
 
@@ -51,6 +53,10 @@ def fact_metrics(rows):
 
     eligible = [r for r in rows if "recall" in r]
     claims = total("claims")
+    links = sum(
+        len(set(claim["cited"]) & attached_ids(row["answer"]))
+        for row in rows for claim in row["judge"]["value"]["claims"]
+    ) if all("judge" in row for row in rows) else total("citation_links")
     return {
         "tasks": len(rows),
         "rule_passes": total("pass"),
@@ -63,7 +69,7 @@ def fact_metrics(rows):
         "accuracy": (total("correct_claims"), claims),
         "wrong": (total("wrong_claims"), claims),
         "unverified": (total("unverified_claims"), claims),
-        "precision": (total("supported_links"), total("citation_links")),
+        "precision": (total("supported_links"), links),
         "support": (total("traced_claims"), claims),
         "unsupported": (claims - total("traced_claims"), claims),
         "gold_coverage": (total("cited_gold_ids"), total("gold_ids")),
