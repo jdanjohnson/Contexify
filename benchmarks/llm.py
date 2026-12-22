@@ -73,8 +73,8 @@ def cached_call(path, model, system, user, *, max_tokens, schema=None):
     return result
 
 
-def skill_prompt():
-    skills = ("backfill.md", "learn-from-meetings.md", "consolidate.md")
+def skill_prompt(*, incremental=False):
+    skills = ("run.md" if incremental else "backfill.md", "learn-from-meetings.md", "consolidate.md")
     instructions = "\n".join((ASSETS / "skills" / skill).read_text(encoding="utf-8") for skill in skills)
     return instructions + """
 

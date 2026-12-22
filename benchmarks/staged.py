@@ -5,7 +5,7 @@ from time import perf_counter
 from contexify.search import Index
 from contexify.workspace import atomic_write, build, documents, dumps, write_view
 
-from .run import assess, extraction, raw_docs, usable
+from .run import CONTEXT_BYTES, assess, extraction, raw_docs, usable, usage
 from .timeline import timeline
 
 
@@ -29,8 +29,16 @@ def run_timeline(args, embedder):
     summary = {}
     proposals = {"observations": [], "touches": []}
 
-    def evaluate(system, lookup, ingest=None):
-        result = assess(system, tasks, lookup, path, args.model, as_of=day, trace_sources=eligible)
+    def evaluate(system, lookup, ingest=None, *, full_docs=None, defaults=()):
+        tool_results = None
+        model = args.model
+        if args.agent:
+            from .agent import collect
+
+            model = args.agent_model
+            tool_results = collect(tasks, lookup, full_docs or {}, eligible, defaults,
+                                   path=path / "tools" / system, model=model, day=day, cap=CONTEXT_BYTES)
+        result = assess(system, tasks, lookup, path, model, as_of=day, trace_sources=eligible, agent=tool_results)
         block = summary.setdefault(system, {"rows": [], "checkpoints": {}})
         block["rows"].extend(dict(row, checkpoint=name) for row in result["rows"])
         block["checkpoints"][name] = {"new_eligible": len(delta), "eligible": len(eligible),
@@ -41,17 +49,29 @@ def run_timeline(args, embedder):
         with Index([], embedder) as raw:
             for name, day, tasks, visible, eligible, delta in checkpoints(records, stages):
                 path = args.output / name
-                update, extraction_usage, extraction_seconds = extraction(delta, path, args.model, eligible=delta)
+                skill_model = args.skill_model or args.model
+                update, extraction_usage, extraction_seconds = extraction(
+                    delta, path, skill_model, eligible=delta, incremental=args.agent and name != "m1",
+                )
                 for key in ("observations", "touches"):
                     proposals[key].extend(update[key])
                 t = perf_counter()
                 view = build(dict(proposals, sources=visible), as_of=day)
                 write_view(path / "workspace", view)
-                with Index(documents(view), embedder) as memory:
+                artifact_docs = list(documents(view))
+                defaults = ()
+                if args.agent:
+                    from .agent import default_context, synthesize
+
+                    defaults = default_context(view, eligible)
+                    brief_docs, brief_result = synthesize(view, artifact_docs, path, skill_model)
+                    artifact_docs.extend(brief_docs)
+                    extraction_usage = usage([{"usage": extraction_usage}, brief_result])
+                with Index(artifact_docs, embedder) as memory:
                     evaluate("contexify", lambda q: [doc for doc, _ in memory.query(q, mode="hybrid")], {
                         "ingest_seconds": perf_counter() - t + extraction_seconds,
                         "ingest_usage": extraction_usage,
-                    })
+                    }, full_docs={doc.id: doc for doc in artifact_docs}, defaults=defaults)
                 t = perf_counter()
                 raw.add(raw_docs(delta, eligible=delta))
                 seconds = perf_counter() - t

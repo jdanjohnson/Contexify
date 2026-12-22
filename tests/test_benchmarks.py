@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from benchmarks.agent import MemorySession
 from benchmarks.answers import render, structured_answer
 from benchmarks.llm import InvalidCompletion
 
@@ -16,6 +17,21 @@ from contexify.search import Document
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_agent_tools_only_open_visible_ids_within_cumulative_context_cap(self):
+        doc = Document("artifact:a", "A short summary.", ("allowed",))
+        full = Document("artifact:a", "There is more in the artifact.", ("allowed",))
+        sources = {"allowed": {"observed": "2030-05-01", "kind": "email", "text": "Full original."},
+                   "hidden": {"observed": "2030-05-01", "kind": "email", "text": "Do not show."}}
+        state = MemorySession(215)
+        for tool, arg in (("open", "hidden"), ("search", "email"), ("open", "allowed"),
+                          ("open", "artifact:a")):
+            state.execute({"tool": tool, "input": arg}, lambda _: [doc],
+                          {doc.id: full}, sources)
+        self.assertEqual(state.history[0]["results"], [])
+        self.assertIn("Full original.", state.context)
+        self.assertNotIn("Do not show.", state.context)
+        self.assertLessEqual(len(state.context.encode()), 215)
+        self.assertIn("artifact:a", state.search_hits)
     def test_structured_answer_retries_and_keeps_per_fact_citations(self):
         valid = {"facts": [{"text": "Due Monday.", "source_ids": ["due"]},
                            {"text": "Two locations.", "source_ids": ["scope"]}],

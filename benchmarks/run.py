@@ -14,7 +14,7 @@ from contexify.search import Document, Index, load_embedder
 from contexify.workspace import atomic_write, build, documents, dumps, read_json, write_view
 
 from .fixture import AS_OF, generate, tasks
-from .llm import MODEL, PROPOSALS, cached_call, skill_prompt
+from .llm import InvalidCompletion, MODEL, PROPOSALS, cached_call, skill_prompt
 from .workload import expanded
 
 SYSTEM = (
@@ -40,23 +40,34 @@ def usable(sources):
     return [row for row in sources if row["id"] in visible]
 
 
-def extraction(sources, path, model, *, eligible=None):
+def extraction(sources, path, model, *, eligible=None, incremental=False):
     items = usable(sources) if eligible is None else eligible
     batches = [items[i:i + 12] for i in range(0, len(items), 12)]
-    prompt = skill_prompt()
+    prompt = skill_prompt(incremental=incremental)
     t0 = perf_counter()
 
     def run(arg):
         i, batch = arg
-        result = cached_call(path / "extract" / f"{i:04}.json", model, prompt, dumps(batch),
-                             max_tokens=3600, schema=PROPOSALS)
         ids = {item["id"] for item in batch}
-        for key in ("observations", "touches"):
-            if not isinstance(result["value"][key], list) or any(
-                row.get("source") not in ids for row in result["value"][key]
-            ):
-                raise ValueError(f"Invalid model output '{key}' in batch {i}")
-        return result
+        attempts = []
+        for suffix in ("", ".retry"):
+            try:
+                result = cached_call(path / "extract" / f"{i:04}{suffix}.json", model, prompt, dumps(batch),
+                                     max_tokens=3600, schema=PROPOSALS)
+            except InvalidCompletion as error:
+                attempts.append(error.response)
+                value = {}
+            else:
+                attempts.append(result)
+                value = result["value"] if isinstance(result["value"], dict) else {}
+            valid = {key: [row for row in value.get(key, []) if isinstance(row, dict)
+                           and row.get("source") in ids] if isinstance(value.get(key), list) else []
+                     for key in ("observations", "touches")}
+            if all(valid[k] == value.get(k) for k in valid):
+                break
+        else:
+            print(f"Extraction batch {i}: discarded unvalidated proposals", flush=True)
+        return {"value": valid, "usage": usage(attempts)}
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(run, enumerate(batches)))
@@ -141,10 +152,13 @@ def metrics(rows):
 
 
 def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times=None,
-           trace_sources=None):
+           trace_sources=None, agent=None):
     def answer(item):
         task, docs, retrieval_ms = item
         context, included = bounded_context(docs)
+        if agent is not None:
+            state, steps = agent[task["id"]]
+            context, included = state.context, state.docs
         prompt = f"Date: {as_of}\nQuestion: {task['query']}\n\nMemory:\n{context}"
         answer_path = path / "answer" / name / f"{task['id']}.json"
         if trace_sources is not None:
@@ -152,6 +166,10 @@ def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times
 
             packed = {source for doc in included for source in doc.sources}
             result = structured_answer(answer_path, model, SYSTEM, prompt, packed)
+            if agent is not None:
+                result["usage"] = usage([result, *steps])
+                result["seconds"] += sum(step["seconds"] for step in steps)
+                result["tools"] = state.history
         else:
             result = cached_call(answer_path, model, SYSTEM + PROSE, prompt, max_tokens=500)
         row = {
@@ -163,7 +181,7 @@ def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times
         if trace_sources is not None:
             from .trace import trace_answer
 
-            trace, judge = trace_answer(path / "judge" / name / f"{task['id']}.json", model, task,
+            trace, judge = trace_answer(path / "judge" / name / f"{task['id']}.json", MODEL if agent else model, task,
                                        row, trace_sources, packed, as_of)
             if result["format_invalid"]:
                 row.update({"pass": False, "grounded_pass": False})
@@ -175,8 +193,13 @@ def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times
     lookups = []
     for task in task_rows:
         t0 = perf_counter()
-        docs = lookup(task["query"])
-        elapsed = (perf_counter() - t0) * 1000
+        if agent is None:
+            docs = lookup(task["query"])
+            elapsed = (perf_counter() - t0) * 1000
+        else:
+            state, _ = agent[task["id"]]
+            docs = list(state.search_hits.values())[:LIMIT]
+            elapsed = state.elapsed
         lookups.append((task, docs, elapsed if retrieval_times is None else retrieval_times[task["id"]]))
     with ThreadPoolExecutor(max_workers=6) as pool:
         gathered = list(pool.map(answer, lookups))
@@ -355,10 +378,15 @@ def main():
     parser.add_argument("--size", type=int, default=100)
     parser.add_argument("--expanded", action="store_true")
     parser.add_argument("--timeline", action="store_true")
+    parser.add_argument("--agent", action="store_true", help="use bounded read-only tools with --timeline")
+    parser.add_argument("--agent-model", default="openai/gpt-4.1")
+    parser.add_argument("--skill-model", help="override the model for Contexify's skills")
     parser.add_argument("--mem0-workers", type=int, choices=range(1, 13), default=1)
     parser.add_argument("--systems", choices=("local", "mem0", "graphiti", "scale", "loop", "replay", "reanswer"),
                         default="local")
     args = parser.parse_args()
+    if args.agent and not args.timeline:
+        parser.error("--agent requires --timeline")
     embedder = load_embedder(args.embeddings)
     if args.timeline:
         if args.systems not in ("local", "mem0", "graphiti"):
