@@ -77,7 +77,7 @@ def documents(view):
         }:
             roles[claim["subject"]].append(claim)
     for row in view["relationships"]:
-        if row["owner"].get("hidden"):
+        if row["owner"].get("hidden") or not row["count"]:
             continue
         role = roles[row["person"]]
         recent = row.get("recent_channels", [])
@@ -140,20 +140,23 @@ def build(data, *, as_of: date, allowed=(), forgotten=()):
     sources = [Source(**row) for row in data.get("sources", [])]
     observations = [Observation(**row) for row in data.get("observations", [])]
     touches = [Touch(**row) for row in data.get("touches", [])]
-    overrides = data.get("overrides", {})
     visible, _ = visible_sources(sources, allowed=allowed, forgotten=forgotten)
     dated = {key: source for key, source in visible.items() if utc(source.observed).date() <= as_of}
-    observations, touches = resolve_identities(
+    observations, touches, overrides = resolve_identities(
         dated, [row for row in observations if row.source in dated],
-        [row for row in touches if row.source in dated], as_of=as_of,
+        [row for row in touches if row.source in dated], as_of=as_of, overrides=data.get("overrides"),
     )
     claims = materialize(sources, observations, as_of=as_of, allowed=allowed, forgotten=forgotten)
+    claim_sources = {ref for claim in claims if claim["state"] not in {"stale", "superseded"}
+                     for ref in claim["sources"]}
     return {
         "as_of": as_of.isoformat(),
         "claims": claims,
         "relationships": relationships(sources, touches, as_of=as_of, overrides=overrides,
                                        allowed=allowed, forgotten=forgotten),
+        "overrides": overrides,
         "evidence": {source.id: evidence_hash(source.text) for source in dated.values()},
+        "source_links": {ref: dated[ref].link for ref in claim_sources if dated[ref].link},
     }
 
 
@@ -174,7 +177,7 @@ def write_view(workspace, view):
     grouped = defaultdict(list)
     for row in claims:
         grouped[row["subject"]].append(row)
-    people = {row["person"] for row in view["relationships"]}
+    people = {row["person"] for row in view["relationships"] if row["count"]}
     dossier = "".join(
         f"\n## {name}\n\n{claims_markdown(grouped[name])}"
         for name in sorted(people | set(grouped), key=lambda n: (n not in people, n))

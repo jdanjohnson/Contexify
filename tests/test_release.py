@@ -1,7 +1,10 @@
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from datetime import date
 from io import StringIO
 from json import loads
 from pathlib import Path
+from shutil import which
+from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 from threading import Thread
@@ -10,6 +13,7 @@ from urllib.request import Request, urlopen
 
 from contexify.apps import app_server
 from contexify.cli import main
+from contexify.workspace import atomic_write, dumps, rebuild
 
 
 MAIL = """From: dana@example.invalid
@@ -192,3 +196,118 @@ class ReleaseTest(unittest.TestCase):
                     server.shutdown()
                     thread.join()
         self.assertEqual(state.read_bytes(), original)
+
+    @contextmanager
+    def live_app(self, workspace, app, wrap=lambda handler: handler):
+        with app_server(workspace, app, 0) as server:
+            server.RequestHandlerClass = wrap(server.RequestHandlerClass)
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                yield f"http://127.0.0.1:{server.server_port}"
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_overrides_hide_contacts_without_touches_and_keep_visible_followups(self):
+        proposals = {
+            "sources": [
+                {"id": "owner", "text": "Follow up on both proposals.", "kind": "owner",
+                 "observed": "2030-05-17", "link": "https://example.invalid/owner-note"},
+                {"id": "unsafe", "text": "Another follow-up.", "kind": "owner",
+                 "observed": "2030-05-17", "link": "javascript:alert(1)"},
+            ],
+            "observations": [
+                {"subject": person, "field": "proposal", "value": "Review", "kind": "followup",
+                 "source": source, "direct": True}
+                for person, source in (("Hidden", "owner"), ("Visible", "owner"), ("Other", "unsafe"))
+            ],
+            "overrides": {"hidden": {"hidden": True, "cadence_days": 30},
+                          "Visible": {"hidden": False, "cadence_days": 14}},
+        }
+        view = rebuild(self.root, proposals, as_of=date(2030, 5, 17))
+        hidden, visible = view["relationships"]
+        self.assertEqual([(r["person"], r["count"], r["last_touch"]) for r in (hidden, visible)],
+                         [("Hidden", 0, None), ("Visible", 0, None)])
+        self.assertEqual(hidden["owner"], {"hidden": True, "cadence_days": 30})
+        self.assertEqual(visible["owner"], {"hidden": False, "cadence_days": 14})
+        self.assertIn("Hidden", {row["subject"] for row in view["claims"]})
+
+        # Exercise the direct app filter even when the relationship row isn't present.
+        view["relationships"] = [visible]
+        state = self.root / "artifacts" / "memory.json"
+        atomic_write(state, dumps(view))
+        original = state.read_bytes()
+        for app in ("chase", "morning-brief"):
+            with self.subTest(app=app), self.live_app(self.root, app) as url, \
+                    urlopen(url + "/api/data", timeout=3) as response:
+                other, shown = loads(response.read())["cards"]
+                self.assertEqual((other["person"], shown["person"]), ("Other", "Visible"))
+                self.assertIsNone(shown["last_touch"])
+                if app == "chase":
+                    self.assertEqual(shown["items"][0]["source_links"],
+                                     {"owner": "https://example.invalid/owner-note"})
+                    self.assertEqual(other["items"][0]["source_links"], {})
+                else:
+                    self.assertNotIn("source_links", shown["items"][0])
+        self.assertEqual(state.read_bytes(), original)
+
+    @unittest.skipUnless(which("google-chrome") or which("chromium"), "Chrome or Chromium required")
+    def test_long_contact_name_wraps_in_both_apps(self):
+        name = "W" * 184
+        rebuild(self.root, {
+            "sources": [{"id": "owner", "text": "Review the proposal.", "kind": "owner",
+                         "observed": "2030-05-17", "link": "https://example.invalid/proposal"}],
+            "observations": [{"subject": name, "field": "proposal", "value": "Review",
+                              "kind": "followup", "source": "owner", "direct": True}],
+        }, as_of=date(2030, 5, 17))
+
+        def harness(handler):
+            class LayoutCheck(handler):
+                def send_header(self, keyword, value):
+                    if self.path == "/" and keyword == "Content-Security-Policy":
+                        value = value.removesuffix("; frame-ancestors 'none'")
+                    super().send_header(keyword, value)
+
+                def do_GET(self):
+                    if self.path == "/layout-check":
+                        html = """<!doctype html><meta charset="utf-8">
+<iframe width="320" height="800" src="/"></iframe><output>waiting</output>
+<script>
+const timer = setInterval(() => {
+  const doc = document.querySelector('iframe').contentDocument;
+  const title = doc.querySelector('article h2');
+  if (!title) return;
+  clearInterval(timer);
+  const card = title.closest('article');
+  const page = doc.documentElement;
+  const link = card.querySelector('small a');
+  document.querySelector('output').textContent = JSON.stringify({
+    name: title.textContent,
+    fits: [title, card, page].every(node => node.scrollWidth <= node.clientWidth),
+    link: link && link.href
+  });
+}, 20);
+</script>"""
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.end_headers()
+                        self.wfile.write(html.encode())
+                    else:
+                        super().do_GET()
+
+            return LayoutCheck
+
+        chrome = which("google-chrome") or which("chromium")
+        for app in ("chase", "morning-brief"):
+            with self.subTest(app=app), self.live_app(self.root, app, harness) as url:
+                result = run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage",
+                              "--disable-background-networking", "--dump-dom", "--virtual-time-budget=5000",
+                              f"--user-data-dir={self.root / app}", url + "/layout-check"],
+                             text=True, capture_output=True, check=True, timeout=30)
+                output = result.stdout.split("<output>", 1)[1].split("</output>", 1)[0]
+                self.assertNotEqual(output, "waiting", result.stderr[-2000:])
+                self.assertEqual(loads(output), {
+                    "name": name, "fits": True,
+                    "link": "https://example.invalid/proposal" if app == "chase" else None,
+                })

@@ -2,25 +2,42 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import re
+from urllib.parse import urlsplit
 
 from .workspace import active_claims, dumps, read_json
 
 
+def web_link(link):
+    if not link or not link.startswith(("https://", "http://")):
+        return False
+    try:
+        url = urlsplit(link)
+        return bool(url.hostname) and url.username is None
+    except ValueError:
+        return False
+
+
 def app_data(view, app):
     people = {row["person"]: row for row in view["relationships"]}
+    overrides = view.get("overrides", {})
+    links = view.get("source_links", {})
     cards = {}
     for row in active_claims(view):
         person = row["subject"]
         relation = people.get(person, {})
         if (row["kind"] not in {"request", "commitment", "followup"}
                 or row.get("status") in {"completed", "cancelled"}
+                or overrides.get(person, {}).get("hidden")
                 or relation.get("owner", {}).get("hidden")):
             continue
         card = cards.setdefault(person, {
             "person": person, "strength": relation.get("strength"),
             "last_touch": relation.get("last_touch"), "items": [],
         })
-        card["items"].append({key: row[key] for key in ("field", "value", "kind", "state", "sources")})
+        item = {key: row[key] for key in ("field", "value", "kind", "state", "sources")}
+        if app == "chase":
+            item["source_links"] = {ref: links[ref] for ref in item["sources"] if web_link(links.get(ref))}
+        card["items"].append(item)
     for person, card in cards.items():
         dates = [
             day for item in card["items"]
@@ -83,7 +100,7 @@ HTML = """<!doctype html>
 <title>APP_TITLE</title>
 <style>
 body{max-width:44rem;margin:3rem auto;padding:0 1rem;font:1rem/1.55 system-ui;color:#202a2a;background:#f6f5f0}
-article{background:white;padding:1rem 1.5rem;border:1px solid #ddd;border-radius:.7rem;margin:1rem 0}
+article{background:white;padding:1rem 1.5rem;border:1px solid #ddd;border-radius:.7rem;margin:1rem 0;min-width:0;overflow-wrap:anywhere}
 button{font:inherit;padding:.35rem .8rem} small{display:block;overflow-wrap:anywhere}
 </style>
 <h1 id="title">APP_TITLE</h1><p id="date"></p><main id="cards" aria-live="polite"></main>
@@ -115,7 +132,19 @@ fetch('/api/data').then(response => {
       if (card.last_touch) add(article, 'p', 'Last contact: ' + card.last_touch);
       for (const item of card.items) {
         add(article, 'p', item.state + ' · ' + item.kind + ' · ' + item.field + ': ' + item.value);
-        add(article, 'small', 'Sources: ' + item.sources.join(', '));
+        const sources = add(article, 'small', 'Sources: ');
+        for (const [i, ref] of item.sources.entries()) {
+          if (i) sources.append(', ');
+          const link = Object.hasOwn(item.source_links || {}, ref) && item.source_links[ref];
+          if (link) {
+            const source = add(sources, 'a', ref);
+            source.href = link;
+            source.target = '_blank';
+            source.rel = 'noopener noreferrer';
+          } else {
+            sources.append(ref);
+          }
+        }
       }
       if (card.draft) {
         const details = add(article, 'details', '');

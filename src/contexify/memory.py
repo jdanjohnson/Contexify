@@ -87,7 +87,7 @@ def visible_sources(sources, *, allowed=(), forgotten=()):
     return visible, roots
 
 
-def resolve_identities(sources, observations, touches, *, as_of):
+def resolve_identities(sources, observations, touches, *, as_of, overrides=None):
     records = [obs for obs in observations if obs.kind == "identity"
                and obs.source in sources and not sources[obs.source].copy_of
                and sources[obs.source].kind == "owner" and obs.direct
@@ -129,9 +129,13 @@ def resolve_identities(sources, observations, touches, *, as_of):
         if obs.field == "different people":
             corrected.append(replace(obs, subject=canonical(obs.subject), value=canonical(obs.value),
                                      kind="fact"))
+    owner = defaultdict(dict)
+    for name, values in sorted((overrides or {}).items(),
+                               key=lambda item: (item[0] == canonical(item[0]), item[0])):
+        owner[canonical(name)].update(values)
     return corrected, [replace(touch, person=canonical(touch.person),
                                others=tuple(canonical(other) for other in touch.others))
-                       for touch in touches]
+                       for touch in touches], dict(owner)
 
 
 def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=()):
@@ -243,15 +247,16 @@ def relationships(sources, touches, *, as_of: date, overrides=None, allowed=(), 
     earlier = as_of - timedelta(days=90)
     result = []
     overrides = overrides or {}
-    for person, items in sorted(grouped.items()):
+    for person in grouped.keys() | overrides.keys():
+        items = grouped.get(person, ())
         strength = score(items, as_of)
         history = score([(day, t) for day, t in items if day <= earlier], earlier)
         recent = [(day, t) for day, t in items if (as_of - day).days <= 21]
-        last = max(day for day, _ in items)
+        last = max((day for day, _ in items), default=None)
         result.append({
             "person": person, "strength": strength, "trend_90d": strength - history,
-            "last_touch": last.isoformat(),
-            "days_since_touch": (as_of - last).days,
+            "last_touch": last.isoformat() if last else None,
+            "days_since_touch": (as_of - last).days if last else None,
             "recent_channels": sorted({t.channel for _, t in recent}),
             "recent_sources": sorted({t.source for _, t in recent} |
                                      {t.source for day, t in items if day == last}),
