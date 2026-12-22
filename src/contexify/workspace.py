@@ -1,0 +1,133 @@
+"""Read a skill's proposals and write privacy-scoped derived assets."""
+
+from collections import defaultdict
+from datetime import date
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from .memory import Observation, Source, Touch, fingerprint, materialize, relationships, visible_sources
+from .search import Document
+
+
+def dumps(data):
+    return json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+
+
+def atomic_write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+        name = handle.name
+        try:
+            handle.write(text)
+            handle.close()
+            os.replace(name, path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def evidence_hash(text):
+    return sha256(text.encode()).hexdigest()
+
+
+def claims_markdown(rows):
+    return "".join(
+        f"- **{r['state']}** · {r['subject']} · {r['field']}: {r['value']}\n"
+        f"  Sources: {', '.join(r['sources'])}\n" for r in rows
+    )
+
+
+def active_claims(view):
+    return [row for row in view["claims"] if row["state"] not in {"stale", "superseded"}]
+
+
+def documents(view):
+    for row in view["relationships"]:
+        if row["owner"].get("hidden"):
+            continue
+        yield Document(
+            f"relationship:{row['person']}",
+            f"{row['person']} relationship strength {row['strength']}/100. "
+            f"Last contact / interaction: {row['last_touch']}. "
+            f"{row['count']} touches. 90-day trend {row['trend_90d']:.1f}. "
+            f"Channels: {', '.join(row['channels'])}.",
+            tuple(row["sources"]),
+        )
+    for row in active_claims(view):
+        yield Document(
+            f"claim:{row['subject']}:{row['field']}:{fingerprint(row['value'])[:12]}",
+            claims_markdown([row]), tuple(row["sources"]),
+        )
+
+
+def build(data, *, as_of: date, allowed=(), forgotten=()):
+    sources = [Source(**row) for row in data.get("sources", [])]
+    observations = [Observation(**row) for row in data.get("observations", [])]
+    touches = [Touch(**row) for row in data.get("touches", [])]
+    overrides = data.get("overrides", {})
+    visible, _ = visible_sources(sources, allowed=allowed, forgotten=forgotten)
+    return {
+        "as_of": as_of.isoformat(),
+        "claims": materialize(sources, observations, as_of=as_of,
+                              allowed=allowed, forgotten=forgotten),
+        "relationships": relationships(sources, touches, as_of=as_of, overrides=overrides,
+                                       allowed=allowed, forgotten=forgotten),
+        "evidence": {source.id: evidence_hash(source.text) for source in visible.values()},
+    }
+
+
+def check_freshness(view, sources, *, as_of: date):
+    latest = {source.id: evidence_hash(source.text) for source in sources}
+    warnings = []
+    for claim in view["claims"]:
+        changed = [ref for ref in claim["sources"] if latest.get(ref) != view["evidence"][ref]]
+        expired = claim["expires"] is not None and date.fromisoformat(claim["expires"]) < as_of
+        if changed or expired:
+            warnings.append({"subject": claim["subject"], "field": claim["field"],
+                             "changed_sources": changed, "expired": expired})
+    return warnings
+
+
+def write_view(workspace, view):
+    claims = active_claims(view)
+    grouped = defaultdict(list)
+    for row in claims:
+        grouped[row["subject"]].append(row)
+    people = {row["person"] for row in view["relationships"]}
+    dossier = "".join(
+        f"\n## {name}\n\n{claims_markdown(grouped[name])}"
+        for name in sorted(people | set(grouped), key=lambda n: (n not in people, n))
+        if name != "owner"
+    )
+    followups = [r for r in claims if r["kind"] in {"followup", "request", "commitment"}]
+    artifacts = workspace / "artifacts"
+    atomic_write(artifacts / "memory.json", dumps(view))
+    atomic_write(artifacts / "relationship-map.json", dumps(view["relationships"]))
+    atomic_write(artifacts / "dossiers.md", "# Dossiers\n" + dossier)
+    atomic_write(artifacts / "open-follow-ups.md", "# Open follow-ups\n\n" + claims_markdown(followups))
+    atomic_write(artifacts / "profile.md", "# What I think I know about you\n\n" +
+                 claims_markdown(grouped["owner"]))
+    pack = "# Contexify context\n\n" + "\n\n".join(d.text for d in documents(view)) + "\n"
+    atomic_write(workspace / "exports" / "context.md", pack)
+
+
+def rebuild(workspace, data, *, as_of: date, allowed=(), forget=None):
+    tombstones = workspace / ".contexify" / "forgotten.json"
+    forgotten = set(read_json(tombstones)) if tombstones.exists() else set()
+    if forget is not None:
+        items = [row for row in data["sources"] if row["id"] == forget]
+        if not items:
+            raise ValueError("source to forget is not present in the supplied input")
+        for row in items:
+            forgotten.update((row["id"], fingerprint(row["text"])))
+    view = build(data, as_of=as_of, allowed=allowed, forgotten=forgotten)
+    if forget is not None:
+        atomic_write(tombstones, dumps(sorted(forgotten)))
+    write_view(workspace, view)
+    return view
