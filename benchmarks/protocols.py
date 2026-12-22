@@ -1,8 +1,10 @@
 """Adapters for self-hosted Mem0 and Graphiti, using the same answer model and local vectors."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import os
+from threading import RLock
 from time import perf_counter
 from uuid import uuid4
 
@@ -43,7 +45,22 @@ def mem0(args, sources, model):
 
     history = args.output / "mem0" / f"{uuid4().hex}.sqlite"
     history.parent.mkdir(parents=True, exist_ok=True)
-    vector_store = QdrantClient(location=":memory:", force_disable_check_same_thread=True)
+    class LockedLocalQdrant(QdrantClient):
+        lock = RLock()
+
+        def __getattribute__(self, name):
+            operation = super().__getattribute__(name)
+            if name not in {"query_points", "upsert", "retrieve", "delete", "scroll", "set_payload",
+                            "update_vectors"}:
+                return operation
+
+            def locked(*args, **kwargs):
+                with self.lock:
+                    return operation(*args, **kwargs)
+
+            return locked
+
+    vector_store = LockedLocalQdrant(location=":memory:", force_disable_check_same_thread=True)
     dimensions = len(Embed().embed("fixture"))
     config = MemoryConfig(
         llm={"provider": "openai", "config": {"model": args.model, "temperature": 0, "max_tokens": 1600}},
@@ -59,11 +76,15 @@ def mem0(args, sources, model):
         memory.llm.client.close()
         memory.llm.client = OpenAI(**options, http_client=http)
         t0 = perf_counter()
-        for i, row in enumerate(sources, 1):
+        def ingest(row):
             memory.add(f"{row['observed'][:10]} · {row['kind']} · {row['text']}", user_id="fictional-owner",
                        metadata={"source_id": row["id"]}, infer=True)
-            if i % 20 == 0:
-                print(f"Mem0 ingested {i}/{len(sources)} records", flush=True)
+
+        with ThreadPoolExecutor(max_workers=args.mem0_workers) as pool:
+            for i in range(0, len(sources), args.mem0_workers):
+                list(pool.map(ingest, sources[i:i + args.mem0_workers]))
+                if i // 50 != (i + args.mem0_workers) // 50 or i + args.mem0_workers >= len(sources):
+                    print(f"Mem0 ingested {min(i + args.mem0_workers, len(sources))}/{len(sources)} records", flush=True)
         ingest_seconds = perf_counter() - t0
 
         def lookup(query):
@@ -130,13 +151,17 @@ def graphiti(args, sources, model):
                 "bolt://127.0.0.1:17687", "neo4j", "",
                 llm_client=OpenAIGenericClient(config, client=client, max_tokens=4000,
                                                structured_output_mode="json_object"),
-                embedder=Embed(), cross_encoder=Rank(), max_coroutines=6,
+                embedder=Embed(), cross_encoder=Rank(), max_coroutines=12,
             )
             try:
                 t0 = perf_counter()
                 await graph.build_indices_and_constraints()
-                result = await graph.add_episode_bulk(items, group_id=group)
-                return graph, client, result.episodes, perf_counter() - t0
+                episodes = []
+                for i in range(0, len(items), 125):
+                    result = await graph.add_episode_bulk(items[i:i + 125], group_id=group)
+                    episodes.extend(result.episodes)
+                    print(f"Graphiti ingested {len(episodes)}/{len(items)} records", flush=True)
+                return graph, client, episodes, perf_counter() - t0
             except BaseException:
                 await graph.close()
                 await client.close()

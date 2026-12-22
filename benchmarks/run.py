@@ -15,6 +15,7 @@ from contexify.workspace import atomic_write, build, documents, dumps, read_json
 
 from .fixture import AS_OF, generate, tasks
 from .llm import MODEL, PROPOSALS, cached_call, skill_prompt
+from .workload import expanded
 
 SYSTEM = (
     "Answer the fictional owner/operator's question using only the supplied memory. "
@@ -23,8 +24,9 @@ SYSTEM = (
     "earlier claims; don't resolve other conflicts without support. Honor guess and conflict labels. "
     "Describe whether an item is a guess, a request, or an explicit commitment. "
     "Do not say something was sent or submitted unless the memory explicitly says it happened. "
-    "If you can't tell, say so. Use the exact date in the highest-confidence current claim; "
-    "do not infer its weekday or repeat a weekday suggested by the question. "
+    "If the question suggests a value and the owner confirmed a different one, answer no and "
+    "give the owner-confirmed value. For dates, copy the exact ISO date and only use a weekday "
+    "when the current evidence explicitly pairs it with that date. Don't echo the question's weekday. "
     "Return JSON with answer (string) and citations "
     "(a list of exact source IDs supplied with the relevant memory)."
 )
@@ -126,10 +128,10 @@ def metrics(rows):
         "tasks": len(rows), "passed": sum(row["pass"] for row in rows),
         "grounded_passed": sum(row["grounded_pass"] for row in rows),
         "leaks": sum(row["leak"] for row in rows),
-        "hit_at_8": mean(row["hit"] for row in eligible),
-        "recall_at_8": mean(row["recall"] for row in eligible),
-        "mrr_at_8": mean(row["rr"] for row in eligible),
-        "citation_precision": mean(row["citation_precision"] for row in eligible),
+        "hit_at_8": mean(row["hit"] for row in eligible) if eligible else None,
+        "recall_at_8": mean(row["recall"] for row in eligible) if eligible else None,
+        "mrr_at_8": mean(row["rr"] for row in eligible) if eligible else None,
+        "citation_precision": mean(row["citation_precision"] for row in eligible) if eligible else None,
         "retrieval_median_ms": median(times), "retrieval_max_ms": max(times),
         "answer_median_ms": median(row["response"]["seconds"] * 1000 for row in rows),
         "answer_usage": usage([row["response"] for row in rows]),
@@ -144,6 +146,7 @@ def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times
         result = cached_call(path / "answer" / name / f"{task['id']}.json", model, SYSTEM, prompt, max_tokens=500)
         return {
             "task": task["id"], "retrieval_ms": retrieval_ms, "response": result,
+            "category": task.get("category", "uncategorized"), "case": task.get("case", task["id"]),
             "retrieved": [asdict(doc) for doc in docs],
             **retr_score(docs, task), **evaluation(task, result, included),
         }
@@ -157,7 +160,10 @@ def assess(name, task_rows, lookup, path, model, *, as_of=AS_OF, retrieval_times
         lookups.append((task, docs, elapsed if retrieval_times is None else retrieval_times[task["id"]]))
     with ThreadPoolExecutor(max_workers=6) as pool:
         gathered = list(pool.map(answer, lookups))
-    return {"metrics": metrics(gathered), "rows": gathered}
+    categories = sorted({row["category"] for row in gathered})
+    return {"metrics": metrics(gathered), "rows": gathered,
+            "by_category": {category: metrics([r for r in gathered if r["category"] == category])
+                            for category in categories}}
 
 
 def prepare(sources, path, model):
@@ -167,9 +173,8 @@ def prepare(sources, path, model):
     return proposals, llm_usage, latency
 
 
-def run_local(args, sources, embedder):
+def run_local(args, sources, embedder, task_rows):
     summary = {}
-    task_rows = tasks()
     path = args.output
     if args.systems == "local":
         proposals, llm_usage, extraction_seconds = prepare(sources, path, args.model)
@@ -327,6 +332,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--size", type=int, default=100)
+    parser.add_argument("--expanded", action="store_true")
+    parser.add_argument("--mem0-workers", type=int, choices=range(1, 13), default=1)
     parser.add_argument("--systems", choices=("local", "mem0", "graphiti", "scale", "loop", "replay", "reanswer"),
                         default="local")
     args = parser.parse_args()
@@ -336,11 +343,14 @@ def main():
     elif args.systems == "replay":
         replay_scale(args, embedder)
     elif args.systems == "loop":
-        loop_stages(args, generate(args.size, args.seed), embedder)
+        sources = expanded(args.size, args.seed)[0] if args.expanded else generate(args.size, args.seed)
+        loop_stages(args, sources, embedder)
     elif args.systems == "reanswer":
         reanswer(args)
     else:
-        run_local(args, generate(args.size, args.seed), embedder)
+        sources, questions = expanded(args.size, args.seed) if args.expanded else (
+            generate(args.size, args.seed), tasks())
+        run_local(args, sources, embedder, questions)
 
 
 if __name__ == "__main__":

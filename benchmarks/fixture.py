@@ -120,12 +120,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--size", type=int, default=100)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--expanded", action="store_true")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.size < 20:
         parser.error("--size must be at least 20")
-    atomic_write(args.output / "sources.json", dumps(generate(args.size, args.seed)))
-    atomic_write(args.output / "answer-key.json", dumps(tasks()))
+    if args.expanded:
+        from .workload import expanded
+
+        records, questions = expanded(args.size, args.seed)
+    else:
+        records, questions = generate(args.size, args.seed), tasks()
+    atomic_write(args.output / "sources.json", dumps(records))
+    atomic_write(args.output / "answer-key.json", dumps(questions))
 
 
 if __name__ == "__main__":

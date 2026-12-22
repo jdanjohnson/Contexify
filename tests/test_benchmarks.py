@@ -1,11 +1,34 @@
 import unittest
 
 from benchmarks.fixture import generate, tasks
+from benchmarks.report import paired_interval
 from benchmarks.run import bounded_context, evaluation, retr_score, usable
+from benchmarks.workload import expanded
 from contexify.search import Document
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_paired_interval_uses_matching_cases(self):
+        a = {(42, "case0", "touch"): True, (97, "case0", "touch"): True}
+        self.assertEqual(paired_interval(a, a, draws=100), (0, 0))
+        self.assertEqual(paired_interval(a, dict.fromkeys(a, False), draws=100), (1, 1))
+        with self.assertRaises(ValueError):
+            paired_interval(a, {})
+
+    def test_expanded_workloads_change_entities_and_keep_gold_visible(self):
+        first_sources, first_tasks = expanded(1000, 42)
+        second_sources, second_tasks = expanded(1000, 97)
+        self.assertEqual((first_sources, first_tasks), expanded(1000, 42))
+        self.assertNotEqual(first_tasks[12]["query"], second_tasks[12]["query"])
+        for sources, tasks in ((first_sources, first_tasks), (second_sources, second_tasks)):
+            self.assertEqual(len(sources), 1000)
+            self.assertEqual(len({r["id"] for r in sources}), 1000)
+            self.assertGreaterEqual(len(tasks), 60)
+            self.assertEqual(len({t["id"] for t in tasks}), len(tasks))
+            self.assertEqual(len({t["category"] for t in tasks}), 9)
+            eligible = {r["id"] for r in usable(sources)}
+            self.assertTrue(all(set(t["sources"]) <= eligible for t in tasks))
+
     def test_generator_seed_size_and_privacy_scope(self):
         sources = generate(1000)
         self.assertEqual(len(sources), 1000)
