@@ -4,7 +4,7 @@
 
 <h1 align="center">Memory that gets better every time you use your agent.</h1>
 
-<p align="center">The open-source compounding memory loop for your own agent.</p>
+<p align="center">Open-source memory for Claude Code and Codex, with portable context packs for Grok and other chat agents.</p>
 
 <p align="center">
   <a href="https://github.com/jdanjohnson/Contexify/actions/workflows/tests.yml"><img src="https://github.com/jdanjohnson/Contexify/actions/workflows/tests.yml/badge.svg" alt="CI"></a>
@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="#60-second-quickstart">Try the demo</a> ·
+  <a href="#run-it-with-your-agent">Set up your agent</a> ·
   <a href="#see-it-in-action">See the apps</a> ·
   <a href="#the-skills">Browse the skills</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
@@ -47,7 +48,22 @@ contexify serve memory --workspace Contexify-demo
 
 Open the printed local URL. Search for **scheduling preference**, click **Correct**, and save a new value. Contexify writes the owner correction and rebuilds the artifacts and `Contexify-demo/exports/context.md`. The demo is fictional and runs offline without an API key.
 
-**Use your own agent:** Run `contexify init` from its workspace and ask it to follow `Contexify/skills/backfill.md` on one folder of notes. Add [Gmail or mail exports](agent-assets/sources/gmail.md), [Google Calendar or ICS](agent-assets/sources/google-calendar.md), or more [Markdown](agent-assets/sources/markdown.md) when you're ready. Your agent uses its own permissions.
+## Run it with your agent
+
+**Does your agent have a terminal and file access?** Let it run the skills and update memory. **Chat only?** Give it a reviewed context pack instead.
+
+| Agent | How to start |
+| --- | --- |
+| **Claude Code** | In your project, run `contexify init`, then open Claude Code and give it the prompt below. Add the [`CLAUDE.md` snippet](docs/agents/claude-code.md) for future sessions. |
+| **Codex CLI** | In your repo, run `contexify init`, then open Codex and give it the same prompt. Add the [`AGENTS.md` snippet](docs/agents/codex.md) for future sessions. |
+| **Grok bot, Muse, or another chat-only agent** | Run backfill with Claude Code, Codex, or another local agent. Review `Contexify/exports/context.md`, then paste or upload it to the chat. Follow the [context-pack guide](docs/agents/grok-and-chat-agents.md) to refresh it after corrections. |
+| **OpenClaw, Zo, Cursor, or another tool-enabled agent** | Run `contexify init` in a workspace the agent can read and write. Give it the prompt below, with the CLI available in its terminal. Use its own scheduler if it has one. |
+
+**First prompt** (put a few dated Markdown notes in `notes/` first):
+
+> Follow `Contexify/skills/backfill.md` using only the last 90 days of `notes/`. Build the memory, show me open follow-ups and uncertain facts, and tell me where the context pack is. Don't send anything.
+
+Start with [Markdown](agent-assets/sources/markdown.md). Add [Gmail or mail exports](agent-assets/sources/gmail.md) or [Google Calendar or ICS](agent-assets/sources/google-calendar.md) only when you're ready. Contexify doesn't grant access to these accounts; your agent uses permissions you already gave it.
 
 ## The skills
 

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "contexify"
 version = "0.1.0"
-description = "Local, relationship-first memory tools for personal agents"
+description = "Open-source memory for Claude Code and Codex, with portable context packs for Grok and other chat agents"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
