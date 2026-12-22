@@ -3,11 +3,26 @@ import unittest
 from benchmarks.fixture import generate, tasks
 from benchmarks.report import paired_interval
 from benchmarks.run import bounded_context, evaluation, retr_score, usable
+from benchmarks.timeline import PEOPLE, timeline
 from benchmarks.workload import expanded
 from contexify.search import Document
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_timeline_preserves_original_questions_and_checkpoint_evidence(self):
+        for seed, people in PEOPLE.items():
+            records, stages = timeline(1000, seed)
+            self.assertEqual((records, stages), timeline(1000, seed))
+            self.assertEqual(len({row["id"] for row in records}), 1039)
+            for _, as_of, questions in stages:
+                eligible = {row["id"] for row in usable(records) if row["observed"][:10] <= str(as_of)}
+                self.assertTrue(all(set(q["sources"]) <= eligible for q in questions))
+                loop = [q for q in questions if q["suite"] == "loop"]
+                self.assertEqual(len(loop), 10)
+                self.assertTrue(all(name not in q["query"] for q in loop for name in people))
+            self.assertEqual([q for q in stages[-1][2] if q["suite"] == "existing"],
+                             [dict(q, suite="existing") for q in expanded(1000, seed)[1]])
+
     def test_paired_interval_uses_matching_cases(self):
         a = {(42, "case0", "touch"): True, (97, "case0", "touch"): True}
         self.assertEqual(paired_interval(a, a, draws=100), (0, 0))
