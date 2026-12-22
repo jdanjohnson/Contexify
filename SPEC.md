@@ -4,7 +4,7 @@ A personal agent can read your notes and still miss the difference between a hun
 
 Contexify is the **compounding memory loop**: sources → skills and automations → artifacts → recall and use → owner corrections → better artifacts. The **agent assets** are the files that carry the loop. Copy the Contexify folder into a workspace you control; your agent runs the skills and can call the installable Contexify engine for repeatable work. The notes-only quickstart needs no separate service, package, or search index.
 
-**v0 status:** [Starter skills](agent-assets/README.md), the engine, and the [benchmark harness](BENCHMARKS.md) are in this checkout. The engine materializes proposed evidence into relationships and follow-ups first, then business notes and an owner profile. It rebuilds an in-memory search index instead of caching unchanged files. The example apps and deeper integrations remain proposals.
+**v0 status:** [Starter skills](src/contexify/agent_assets/README.md), the engine, local export imports, a fictional offline demo, and example apps ship in this checkout. The engine materializes proposed evidence into relationships and follow-ups first, then business notes and an owner profile. It rebuilds an in-memory search index instead of caching unchanged files. The [benchmark report](BENCHMARKS.md) is historical.
 
 ## Build first
 
@@ -98,9 +98,9 @@ Show how to use an agent's existing read tools for Gmail messages and shared-doc
 
 ### Build optional example apps: Chase and Morning Brief
 
-Build against the files, not the original runtime or routes. **Chase** ranks people, drafts, and tasks using relationship and commitment artifacts. It honors owner overrides for visibility, cadence, and relationship type. Drafts appear for owner approval; the demo never sends them. **Morning Brief** shows one daily item at a time using the brief and its linked artifacts. An action changes only the thing it names: dismissing a card doesn't complete its task or approve a draft. Save explicit memory feedback to the same corrections file the skills read. Keep ordinary workflow actions, such as dismissing a card, separate from factual corrections.
+The loopback apps read generated files, not original runtime routes. **Chase** ranks follow-ups by deadline and relationship strength, respects hidden-person overrides, and shows drafts for review. **Morning Brief** shows one follow-up at a time. Advancing does not complete the task. Both are read-only; apply memory feedback through the correction skill and rebuild.
 
-**Done when:** Both apps run on the fictional persona's artifacts without real accounts or personal records. Chase lists the Northside proposal and Morning Brief shows it on Monday, both with links to Dana's request and the owner's correction. A correction in either app reaches the next skill run. Chase honors overrides, and tests show that dismissing, editing, and approving in the demos don't send anything or trigger unrelated actions.
+**Done when:** Both apps run on the fictional persona's artifacts without real accounts or personal records. Both surface the corrected Monday deadline for the Northside proposal with evidence IDs, and neither sends or changes tasks.
 
 ### Package and publish a task benchmark
 
@@ -122,12 +122,10 @@ Prior art only: Zoey's lesson-trigger test reported 36/36 positive examples and 
 
 ## What's not included
 
-No hosted storage, separate server, or requirement to replace the agent's tools. The core doesn't send mail, write to source systems, or act on the owner's behalf. Only fictional data ships. The engine adapts existing work but isn't available as Contexify yet.
+No hosted storage, required separate service, or requirement to replace the agent's tools. The core doesn't send mail, write to source systems, or act on the owner's behalf. Only fictional data ships.
 
 ## Open questions
 
-- **License:** MIT is proposed. Confirm before release.
 - **Setup:** Which agents should get first-run instructions and scheduler examples first?
 - **Engine packaging:** Should we bundle the local embedding files or document a separate download for offline use?
 - **Privacy and freshness:** What should the starter sharing rules exclude? Which time-sensitive claims should expire by default?
-- **Example apps:** Which runtime and UI should we ship for Chase and Morning Brief? The originals are Zo space routes, not a portability requirement.

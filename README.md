@@ -2,7 +2,7 @@
 
 Contexify is the **compounding memory loop** for busy professionals and their personal agents. Start with the people you work with: who you last spoke to, who needs a follow-up, and what was actually agreed. Then capture the business facts and working preferences that help your agent make sense of those relationships. What you clarify today improves the next answer or brief.
 
-**v0:** The skills and engine work from this checkout. Chase and Morning Brief are proposed example apps, not included. The walkthrough uses fictional data.
+**v0:** Install the engine, initialize your agent's workspace, or try the full fictional loop with no model or API key. Chase and Morning Brief are included as optional local example apps.
 
 ```text
 Sources → Skills + automations → Artifacts → Recall and use
@@ -14,21 +14,34 @@ Contexify ships a folder of **agent assets** and a local engine, not a service. 
 
 ## Install
 
-Copy [`agent-assets/`](agent-assets/README.md) into your agent's workspace. That's all the notes-only quickstart needs.
+With Python 3.10 or newer, run `python -m pip install .` from this checkout. The package is not yet published to PyPI. If you only want the skills, copy the [agent assets](src/contexify/agent_assets/README.md) by hand instead.
 
-To add the **Contexify engine**, run `python -m pip install -e .` from this checkout. For local semantic search, install `-e '.[search]'` instead and make a Model2Vec snapshot available locally. The engine is not published to PyPI.
+The engine uses only Python's standard library by default. For local semantic search, install `python -m pip install '.[search]'` and make a Model2Vec snapshot available locally.
 
 - **Hybrid search:** Find relevant memory in a big archive by words and meaning.
 - **Lesson recall:** Surface approved lessons when they match the current prompt, with a test for missed and unwanted matches.
 - **Relationship scoring:** Deduplicate interactions and turn that history into a relationship map Chase can use.
 - **Evidence checks:** Apply rules for sufficient support and flag stale claims.
 
-See the [engine input example](agent-assets/templates/input.md) for how skills call it and [benchmark reproduction instructions](BENCHMARKS.md) for the model and index setup.
+See the [engine input example](src/contexify/agent_assets/templates/input.md) for how skills call it and [benchmark reproduction instructions](BENCHMARKS.md) for the optional embedding model setup.
+
+To bring your own sources, see the guides for [Markdown](src/contexify/agent_assets/sources/markdown.md), [Gmail and mail exports](src/contexify/agent_assets/sources/gmail.md), and [Google Calendar and ICS exports](src/contexify/agent_assets/sources/google-calendar.md). The agent uses its own permissions; local import preserves source records without drawing conclusions.
 
 ## Five-minute quickstart
 
-1. **Copy `agent-assets/` as `Contexify/`** in your agent's workspace and tell it to use the skills in `Contexify/skills/`.
-2. **Point your agent at a client call note.** For example, put this fictional note in `notes/northside-call.md`: “Dana at Northside Dental might want a proposal by Friday. I moved this call and another client call to the morning.”
+**Try it without an agent first:**
+
+```sh
+contexify demo
+contexify serve chase --workspace Contexify-demo
+```
+
+Open the printed loopback URL. The demo replays a tentative request, supporting email, and owner correction, then prints the corrected recall and the artifact and context pack paths. It does not send anything or call a model.
+
+**Set it up for your own agent:**
+
+1. **Run `contexify init` from your agent's workspace.** This creates the `Contexify/` folder without replacing existing files. Tell the agent to read `Contexify/skills/backfill.md`.
+2. **Point your agent at a client call note.** For example, put this fictional note in `notes/northside-call.md`: “Dana at Northside Dental might want a proposal by Friday. I moved this call and another client call to the morning.” Give the note a `date: YYYY-MM-DD` front-matter date or tell your agent when the call happened.
 3. **Ask it to read the history.**
 
    > Run Contexify backfill on `notes/`. Read the last 90 days. Tell me what you've learned about how I work, flag possible follow-ups, and export a context pack I can review.
@@ -114,10 +127,10 @@ Your sharing rules apply to answers, briefs, and exports, including any source l
 
 ## Example apps
 
-Two optional apps we could open-source show what the loop is for. Both would start with fictional data, read the same artifacts, and save your feedback so the next run can use it.
+Both apps read the same generated workspace. Start with the fictional `contexify demo`; for Morning Brief, run `contexify serve morning-brief --workspace Contexify-demo`. They bind to loopback only and do not modify your files.
 
-- **Chase** is a follow-up board. It ranks people, draft replies, and tasks using relationship notes and open commitments. You can hide someone or change their contact cadence or relationship type. Drafts are surfaced for your approval; nothing is sent automatically.
-- **Morning Brief** is a daily view that shows one item at a time. Each action does only what its label says: dismissing a card, for example, doesn't complete its task or send a message. When you correct a detail, the next brief can use the correction.
+- **Chase** is a follow-up board. It ranks open follow-ups by deadline and relationship strength and shows a draft for manual review. It has no send feature.
+- **Morning Brief** shows one follow-up at a time. Advancing to the next card leaves the task open. Correct the underlying detail through the agent's correction skill and rebuild to update both views.
 
 Chase can list **Send Dana the two-location proposal by Monday**, and Morning Brief can show it on Monday. Both can point to Dana's request and your correction.
 
@@ -137,13 +150,13 @@ In the completed **Claude Opus agent-mode** run on one fictional seed, Contexify
 
 ## Roadmap
 
-- **Available in v0:** Starter skills, local engine, and a fictional benchmark you can reproduce.
-- **Next:** More varied benchmark scenarios, agent-specific setup examples, and fictional demos for Chase and Morning Brief.
+- **Available in v0:** Starter skills, local engine, deterministic file import, offline demo, and local Chase and Morning Brief examples.
+- **Next:** Agent-specific setup examples and additional source adapters.
 
 ## Contributing
 
-Start with the [spec](SPEC.md). A small fictional example is more useful than a feature list: What would your agent miss or get wrong? Please don't submit real inboxes, calendars, or meeting notes.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [spec](SPEC.md). Please don't submit real inboxes, calendars, or meeting notes.
 
 ## License
 
-To be decided before release. MIT is proposed in the [spec](SPEC.md#open-questions).
+[MIT](LICENSE).
