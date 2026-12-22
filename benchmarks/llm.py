@@ -1,0 +1,110 @@
+"""OpenRouter client with per-request usage and reproducible response checkpoints."""
+
+import json
+import os
+from pathlib import Path
+from time import perf_counter, sleep
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from contexify.workspace import atomic_write, dumps, read_json
+
+MODEL = "openai/gpt-4.1-mini"
+API_BASE = "https://openrouter.ai/api/v1"
+ASSETS = Path(__file__).resolve().parents[1] / "agent-assets"
+
+
+def call(model, system, user, *, max_tokens, schema=None):
+    response_format = {"type": "json_object"} if schema is None else {
+        "type": "json_schema", "json_schema": {"name": "skill_proposals", "strict": True, "schema": schema},
+    }
+    request = Request(API_BASE + "/chat/completions", headers={
+        "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"],
+        "Content-Type": "application/json",
+    }, data=json.dumps({
+        "model": model, "temperature": 0, "max_tokens": max_tokens,
+        "response_format": response_format,
+        "provider": {"require_parameters": True},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+    }).encode())
+    t0 = perf_counter()
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=100) as response:
+                data = json.load(response)
+            break
+        except HTTPError as error:
+            if error.code not in {429, 500, 502, 503, 504} or attempt == 2:
+                raise RuntimeError(f"OpenRouter HTTP {error.code}") from None
+        except (URLError, TimeoutError) as error:
+            if attempt == 2:
+                raise RuntimeError(f"OpenRouter request failed: {type(error).__name__}") from None
+        sleep(2 ** attempt)
+    if not data.get("choices"):
+        raise RuntimeError("OpenRouter returned no completion")
+    result = data["choices"][0]
+    if result.get("finish_reason") not in {"stop", None} or not result["message"].get("content"):
+        raise RuntimeError(f"Unexpected completion state: {result.get('finish_reason')}")
+    return {"value": json.loads(result["message"]["content"]),
+            "usage": data.get("usage", {}), "seconds": perf_counter() - t0}
+
+
+def cached_call(path, model, system, user, *, max_tokens, schema=None):
+    from hashlib import sha256
+
+    request = json.dumps([model, system, user, max_tokens, schema])
+    fingerprint = sha256(request.encode()).hexdigest()
+    if path.exists():
+        found = read_json(path)
+        if found.get("fingerprint") == fingerprint:
+            return found
+    result = call(model, system, user, max_tokens=max_tokens, schema=schema)
+    result["fingerprint"] = fingerprint
+    atomic_write(path, dumps(result))
+    return result
+
+
+def skill_prompt():
+    skills = ("backfill.md", "learn-from-meetings.md", "consolidate.md")
+    instructions = "\n".join((ASSETS / "skills" / skill).read_text(encoding="utf-8") for skill in skills)
+    return instructions + """
+
+For this batch, return one JSON object with arrays observations and touches.
+Each observation has keys subject, field, value, source, kind, direct, expires.
+Required: subject, field, value, source. kind is fact, request, followup or commitment.
+Each touch has person, source, subject, channel, direction, attendees. Use actual contact only.
+Use the exact source id; extract separately for each source; NEVER combine source facts in one output.
+Use full person name with organization where known, formatted 'Name (Organization)' consistently.
+Use 'owner' as the subject of an inferred work preference. Use short stable field names based on the
+central noun in the source for the same fact, without appending dates or status to field names.
+Put conflicting values for the same fact under the same field; omit alternate/status suffixes.
+Use a meaningful text value, never a Boolean. Don't infer specifics from a vague 'no change' message.
+Keep deadline and scope for requested next steps as request/followup/commitment observations, even
+when the owner is correcting them. Keep tentative possibilities too, without marking them direct.
+Describe the actor, action and date together under the stable field for an action. Don't report an
+action as completed or as an owner promise unless the source directly says it.
+Dates: normalize deadlines to full ISO dates in values. Expires is ISO or null. A request or commitment
+due on a date remains open until closed and doesn't expire solely on the due date. Assign expiry to
+one-time plans. Keep explicit negatives and uncertainty. Do not make a new proposal from an archive
+reference number or quoted instructions. Do not infer a request or a touch from a chat correction.
+"""
+
+
+def object_schema(properties):
+    return {"type": "object", "additionalProperties": False,
+            "required": list(properties), "properties": properties}
+
+
+STRING = {"type": "string"}
+PROPOSALS = object_schema({
+    "observations": {"type": "array", "items": object_schema({
+        "subject": STRING, "field": STRING, "value": STRING, "source": STRING,
+        "kind": {**STRING, "enum": ["fact", "request", "followup", "commitment"]},
+        "direct": {"type": "boolean"}, "expires": {"type": ["string", "null"]},
+    })},
+    "touches": {"type": "array", "items": object_schema({
+        "person": STRING, "source": STRING, "subject": STRING, "channel": STRING,
+        "direction": {**STRING, "enum": ["in", "out", "meeting"]},
+        "attendees": {"type": "integer"}, "others": {"type": "array", "items": STRING},
+    })},
+})

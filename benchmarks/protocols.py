@@ -1,0 +1,165 @@
+"""Adapters for self-hosted Mem0 and Graphiti, using the same answer model and local vectors."""
+
+import asyncio
+from contextlib import contextmanager
+import os
+from time import perf_counter
+from uuid import uuid4
+
+from contexify.memory import utc
+from contexify.search import Document
+
+from .llm import API_BASE
+from .run import LIMIT, usage
+
+
+def capture(response, records):
+    if response.is_success:
+        data = response.json()
+        if data.get("usage"):
+            records.append({"usage": data["usage"]})
+
+
+@contextmanager
+def mem0(args, sources, model):
+    os.environ["MEM0_TELEMETRY"] = "False"
+    from httpx import Client
+    from mem0 import Memory
+    from mem0.configs.base import MemoryConfig
+    from mem0.utils.factory import EmbedderFactory
+    from openai import OpenAI
+    from qdrant_client import QdrantClient
+    from unittest.mock import patch
+
+    class Embed:
+        def embed(self, text, memory_action=None):
+            return model.encode([text])[0].tolist()
+
+    records = []
+
+    def hook(response):
+        response.read()
+        capture(response, records)
+
+    history = args.output / "mem0" / f"{uuid4().hex}.sqlite"
+    history.parent.mkdir(parents=True, exist_ok=True)
+    vector_store = QdrantClient(location=":memory:", force_disable_check_same_thread=True)
+    dimensions = len(Embed().embed("fixture"))
+    config = MemoryConfig(
+        llm={"provider": "openai", "config": {"model": args.model, "temperature": 0, "max_tokens": 1600}},
+        vector_store={"provider": "qdrant", "config": {
+            "collection_name": "contexify_eval", "embedding_model_dims": dimensions, "client": vector_store,
+        }},
+        history_db_path=str(history),
+    )
+    options = dict(api_key=os.environ["OPENROUTER_API_KEY"], base_url=API_BASE, timeout=100)
+    with Client(event_hooks={"response": [hook]}, timeout=100) as http:
+        with patch.object(EmbedderFactory, "create", return_value=Embed()):
+            memory = Memory(config)
+        memory.llm.client.close()
+        memory.llm.client = OpenAI(**options, http_client=http)
+        t0 = perf_counter()
+        for i, row in enumerate(sources, 1):
+            memory.add(f"{row['observed'][:10]} · {row['kind']} · {row['text']}", user_id="fictional-owner",
+                       metadata={"source_id": row["id"]}, infer=True)
+            if i % 20 == 0:
+                print(f"Mem0 ingested {i}/{len(sources)} records", flush=True)
+        ingest_seconds = perf_counter() - t0
+
+        def lookup(query):
+            rows = memory.search(query, user_id="fictional-owner", limit=LIMIT, rerank=False)["results"]
+            return [Document(str(row["id"]), row["memory"], ((row["metadata"] or {})["source_id"],))
+                    for row in rows if (row.get("metadata") or {}).get("source_id")]
+
+        try:
+            yield lookup, {"ingest_seconds": ingest_seconds, "ingest_usage": usage(records)}
+        finally:
+            vector_store.close()
+
+
+@contextmanager
+def graphiti(args, sources, model):
+    os.environ["GRAPHITI_TELEMETRY_ENABLED"] = "false"
+    from graphiti_core import Graphiti
+    from graphiti_core.cross_encoder.client import CrossEncoderClient
+    from graphiti_core.embedder.client import EmbedderClient
+    from graphiti_core.llm_client.config import LLMConfig
+    from graphiti_core.llm_client.openai_generic_client import OpenAIGenericClient
+    from graphiti_core.nodes import EpisodeType
+    from graphiti_core.utils.bulk_utils import RawEpisode
+    from httpx import AsyncClient
+    from openai import AsyncOpenAI
+
+    class Embed(EmbedderClient):
+        async def create(self, input_data):
+            text = input_data if isinstance(input_data, str) else " ".join(input_data)
+            return model.encode([text])[0].tolist()
+
+        async def create_batch(self, input_data_list):
+            return model.encode(input_data_list).tolist()
+
+    class Rank(CrossEncoderClient):
+        async def rank(self, query, passages):
+            query_vec = model.encode([query])[0]
+            return sorted(((text, float(vec @ query_vec))
+                           for text, vec in zip(passages, model.encode(passages))),
+                          key=lambda pair: (-pair[1], pair[0]))
+
+    records = []
+
+    async def hook(response):
+        await response.aread()
+        capture(response, records)
+
+    group = "contexify-" + uuid4().hex
+    items = [
+        RawEpisode(name=row["id"], content=f"{row['observed'][:10]} · {row['kind']} · {row['text']}",
+                   source_description="fictional operator record", source=EpisodeType.text,
+                   reference_time=utc(row["observed"]))
+        for row in sources
+    ]
+    loop = asyncio.new_event_loop()
+    try:
+        async def open_graph():
+            key = os.environ["OPENROUTER_API_KEY"]
+            http = AsyncClient(event_hooks={"response": [hook]}, timeout=100)
+            client = AsyncOpenAI(api_key=key, base_url=API_BASE, http_client=http, timeout=100)
+            config = LLMConfig(api_key=key, base_url=API_BASE,
+                               model=args.model, small_model=args.model, temperature=0, max_tokens=4000)
+            graph = Graphiti(
+                "bolt://127.0.0.1:17687", "neo4j", "",
+                llm_client=OpenAIGenericClient(config, client=client, max_tokens=4000,
+                                               structured_output_mode="json_object"),
+                embedder=Embed(), cross_encoder=Rank(), max_coroutines=6,
+            )
+            try:
+                t0 = perf_counter()
+                await graph.build_indices_and_constraints()
+                result = await graph.add_episode_bulk(items, group_id=group)
+                return graph, client, result.episodes, perf_counter() - t0
+            except BaseException:
+                await graph.close()
+                await client.close()
+                raise
+
+        graph, client, related, ingest_seconds = loop.run_until_complete(open_graph())
+        episodes = {episode.uuid: episode.name for episode in related}
+
+        def lookup(query):
+            edges = loop.run_until_complete(graph.search(query, group_ids=[group], num_results=LIMIT))
+            return [Document(
+                edge.uuid, edge.fact,
+                tuple(sorted({episodes[e] for e in edge.episodes if e in episodes})),
+            ) for edge in edges]
+
+        try:
+            yield lookup, {"ingest_seconds": ingest_seconds, "ingest_usage": usage(records)}
+        finally:
+            loop.run_until_complete(graph.close())
+            loop.run_until_complete(client.close())
+    finally:
+        loop.close()
+
+
+def protocol(args, sources, model):
+    return {"mem0": mem0, "graphiti": graphiti}[args.systems](args, sources, model)
