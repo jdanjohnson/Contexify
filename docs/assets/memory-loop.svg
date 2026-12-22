@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="370" viewBox="0 0 960 370" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, sans-serif">
+  <title id="title">The compounding memory loop</title>
+  <desc id="desc">Four stages, from sources through skills and automations, to artifacts, to recall. Owner corrections feed back into the next run.</desc>
+  <style>
+    @media (prefers-color-scheme: light) {
+      stop[stop-color="#171b38"] { stop-color: #f5f3ff; }
+      stop[stop-color="#101329"] { stop-color: #ecf0ff; }
+      rect[stroke="#343b64"] { stroke: #babfe1; }
+      rect[fill="#1c2140"] { fill: #fff; }
+      rect[fill="#26294c"] { fill: #dddffe; stroke: #a0a8dd; }
+      text[fill="#f4f4ff"] { fill: #202346; }
+      text[fill="#a6afff"], path[fill="#a6afff"] { fill: #4d4ba7; }
+      path[stroke="#a6afff"] { stroke: #4d4ba7; }
+      text[fill="#b0b6d6"] { fill: #515979; }
+    }
+  </style>
+  <defs><linearGradient id="panel" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#171b38"/><stop offset="1" stop-color="#101329"/></linearGradient><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a6afff"/></marker></defs>
+  <rect x="0.5" y="0.5" width="959" height="369" rx="24" fill="url(#panel)" stroke="#343b64"/>
+  <text x="35" y="49" font-size="16" fill="#a6afff" font-weight="750" text-anchor="start">THE COMPOUNDING MEMORY LOOP</text>
+  <text x="35" y="99" font-size="39" fill="#f4f4ff" font-weight="740" text-anchor="start">Better context, one correction at a time</text>
+  <rect x="35" y="132" width="210" height="101" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="49" y="158" font-size="14" fill="#a6afff" font-weight="750" text-anchor="start">01</text>
+  <text x="49" y="187" font-size="19" fill="#f4f4ff" font-weight="710" text-anchor="start">Sources</text>
+  <text x="49" y="211" font-size="14" fill="#b0b6d6" font-weight="500" text-anchor="start">Notes, mail, calendar</text>
+  <path d="M247 181h10" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="260" y="132" width="210" height="101" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="274" y="158" font-size="14" fill="#a6afff" font-weight="750" text-anchor="start">02</text>
+  <text x="274" y="187" font-size="15" fill="#f4f4ff" font-weight="710" text-anchor="start">Skills + automations</text>
+  <text x="274" y="211" font-size="14" fill="#b0b6d6" font-weight="500" text-anchor="start">Your agent learns</text>
+  <path d="M472 181h10" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="485" y="132" width="210" height="101" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="499" y="158" font-size="14" fill="#a6afff" font-weight="750" text-anchor="start">03</text>
+  <text x="499" y="187" font-size="19" fill="#f4f4ff" font-weight="710" text-anchor="start">Artifacts</text>
+  <text x="499" y="211" font-size="14" fill="#b0b6d6" font-weight="500" text-anchor="start">People, facts, follow-ups</text>
+  <path d="M697 181h10" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="710" y="132" width="210" height="101" rx="16" fill="#1c2140" stroke="#343b64"/>
+  <text x="724" y="158" font-size="14" fill="#a6afff" font-weight="750" text-anchor="start">04</text>
+  <text x="724" y="187" font-size="19" fill="#f4f4ff" font-weight="710" text-anchor="start">Recall + use</text>
+  <text x="724" y="211" font-size="14" fill="#b0b6d6" font-weight="500" text-anchor="start">Answers, briefs, actions</text>
+  <path d="M815 234V277Q815 296 797 296H165Q140 296 140 274V240" fill="none" stroke="#a6afff" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="235" y="269" width="490" height="54" rx="27" fill="#26294c" stroke="#4c5791"/>
+  <text x="480" y="302" font-size="19" fill="#f4f4ff" font-weight="680" text-anchor="middle">↻   Owner corrections improve the next run</text>
+</svg>

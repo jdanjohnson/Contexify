@@ -13,7 +13,7 @@ python -m build
 python -m twine check --strict dist/*
 ```
 
-The tests and `contexify demo` run offline. Keep fixture records fictional and avoid checking in inboxes, calendars, credentials, or generated personal workspaces. Test new rules against corrections, conflicts, and restricted evidence where relevant. Skills and templates live in `src/contexify/agent_assets/`.
+The tests and `contexify demo` run offline. Keep fixture records fictional and avoid checking in inboxes, calendars, credentials, or generated personal workspaces. Test new rules against corrections, conflicts, and restricted evidence where relevant. Skills and templates live in [`agent-assets/`](agent-assets/).
 
 For bug reports, include a small fictional fixture, the command that reproduces the issue, and what you expected to happen. Keep paid benchmark runs separate from tests and do not treat historical scores as results for a changed system.
 

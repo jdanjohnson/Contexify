@@ -4,7 +4,7 @@ A personal agent can read your notes and still miss the difference between a hun
 
 Contexify is the **compounding memory loop**: sources → skills and automations → artifacts → recall and use → owner corrections → better artifacts. The **agent assets** are the files that carry the loop. Copy the Contexify folder into a workspace you control; your agent runs the skills and can call the installable Contexify engine for repeatable work. The notes-only quickstart needs no separate service, package, or search index.
 
-**v0 status:** [Starter skills](src/contexify/agent_assets/README.md), the engine, local export imports, a fictional offline demo, and example apps ship in this checkout. The engine materializes proposed evidence into relationships and follow-ups first, then business notes and an owner profile. It rebuilds an in-memory search index instead of caching unchanged files. The [benchmark report](BENCHMARKS.md) is historical.
+**v0 status:** [Starter skills](agent-assets/README.md), the engine, local export imports, a fictional offline demo, and example apps ship in this checkout. The engine materializes proposed evidence into relationships and follow-ups first, then business notes and an owner profile. It rebuilds an in-memory search index instead of caching unchanged files. The [benchmark report](BENCHMARKS.md) is historical.
 
 ## Build first
 

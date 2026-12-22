@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="302" height="64" viewBox="0 0 302 64" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, sans-serif">
+  <title id="title">Contexify</title>
+  <desc id="desc">Contexify wordmark and loop glyph</desc>
+  <rect x="0.5" y="0.5" width="301" height="63" rx="31" fill="#101329" stroke="#343b64"/>
+  <path d="M37 19a14 14 0 0 0-22 11v6m0 0-5-5m5 5 5-5m11 12a14 14 0 0 0 22-11v-6m0 0-5 5m5-5 5 5" fill="none" stroke="#b4bdff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34" cy="31" r="4" fill="#82dfcd"/>
+  <text x="72" y="44" font-size="36" fill="#f4f4ff" font-weight="750" text-anchor="start">Contexify</text>
+</svg>

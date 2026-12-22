@@ -70,6 +70,10 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.cli("init", workspace)["workspace"], str(workspace))
         self.assertEqual(loads((workspace / "sources.json").read_text()), {"sources": [], "allowed_tags": []})
         self.assertEqual(list((workspace / "artifacts").iterdir()), [])
+        self.assertEqual({path.name for path in (workspace / "skills").iterdir()}, {
+            "backfill.md", "consolidate.md", "correct-forget.md", "export.md",
+            "learn-from-meetings.md", "run.md", "weekly-synthesis.md",
+        })
         self.assertIn("contexify build", (workspace / "skills/backfill.md").read_text())
         self.assertIn(".mbox", (workspace / "sources/gmail.md").read_text())
         (workspace / "sources.json").write_text("owner settings")

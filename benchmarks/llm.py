@@ -11,7 +11,7 @@ from contexify.workspace import atomic_write, dumps, read_json
 
 MODEL = "openai/gpt-4.1-mini"
 API_BASE = "https://openrouter.ai/api/v1"
-ASSETS = Path(__file__).resolve().parents[1] / "src" / "contexify" / "agent_assets"
+ASSETS = Path(__file__).resolve().parents[1] / "agent-assets"
 
 
 class InvalidCompletion(ValueError):
