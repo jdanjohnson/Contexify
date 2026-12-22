@@ -10,7 +10,230 @@ At each checkpoint raw search appends only newly eligible records to its shared 
 
 The framework scores **recall**, **fact accuracy**, and **traceability** separately. High retrieval recall does not show that the answer is correct. An accurate statement is not traced unless its attached, supplied citation supports it. The judge may miss or split assertions differently, and its view of evidence is limited to frozen gold, packed, and cited originals; neither it nor the spot check is human validation.
 
-## Method
+**What changed:** On loop questions Contexify retrieved more gold evidence than any comparator (Recall@8 **0.842** vs **0.796** for BM25), but BM25 answered more accurately: **51/60** semantic passes and **91.8%** of assertions correct, versus **45/60** and **82.2%** for Contexify. The semantic pass difference was **−10.0 percentage points** (paired 95% interval **−26.7 to +6.7**). Raw hybrid had the most deterministic passes (**42/60**), followed by BM25 (**41/60**) and Contexify (**37/60**). The cooling question was particularly hard: all but raw hybrid scored 0/6 on the strict rules. Warming scored 0/6 for every system on the rules, while the semantic judge accepted all six BM25 answers. Treat the regex and semantic metrics as distinct diagnostics; neither is a gold human score.
+
+**Traceability was not demonstrated:** 1,155 of 1,428 responses provided separate citation lists, but none put a source ID next to an assertion. Claim support recall was therefore 0% for every system, citation precision was undefined, and the deadline spot-check agreement was vacuous. This is a shared answer-format failure under the preregistered protocol, not evidence that none of the listed sources support the answers or that every answer was fabricated. Separate citation lists were not retroactively credited. The semantic judge sometimes credited refusals or partial answers more readily than the rules did, notably for no memory; compare the full-pass agreement and per-assertion figures instead of interpreting that pass rate as task completion.
+
+**Corrections:** Contexify met the rule for all six deadline tasks, 11/12 role tasks, and 3/6 identity tasks. For the ten loop questions combined per variant, Contexify rule passes across the two seeds went **14/20 → 13/20 → 10/20**; recall alone did not establish improving answers. Repeated uncorrected records were part of the final checkpoint. The benchmark used 1,021 eligible records per seed (out of 1,039), and none of the tested privacy answers disclosed a canary. Graphiti emitted batch timestamp validation warnings/errors and dangling-endpoint repair messages even though it completed every episode batch. Mem0's embedded Qdrant warned that its payload indexes do not take effect locally. Times are wall-clock under concurrent runs; spend includes the judge and is provider-reported, not a billing statement.
+
+The category tables below show matched rule/semantic pass counts. “Unsupported facts” means assertions without a valid attached supporting citation, not just false assertions. “Gold coverage” requires matching source IDs in both the prose and the citation list.
+
+### Existing
+
+| System | Hit/Recall/MRR@8 | Rule pass | Semantic pass | Required matched | Correct claims | Wrong | Unverified | Citation precision | Support recall | Unsupported facts | Gold coverage | Rule/judge agreement | Leaks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| none | 0.000/0.000/0.000 | 9/144 (6.2%) | 61/144 (42.4%) | 11/254 (4.3%) | 123/202 (60.9%) | 79/202 (39.1%) | 0/202 (0.0%) | — | 0/202 (0.0%) | 202/202 (100.0%) | 0/140 (0.0%) | 92/144 (63.9%) | 0 |
+| keyword | 0.984/0.984/0.758 | 135/144 (93.8%) | 142/144 (98.6%) | 243/254 (95.7%) | 270/272 (99.3%) | 0/272 (0.0%) | 2/272 (0.7%) | — | 0/272 (0.0%) | 272/272 (100.0%) | 0/140 (0.0%) | 137/144 (95.1%) | 0 |
+| vector | 0.944/0.937/0.707 | 127/144 (88.2%) | 137/144 (95.1%) | 231/254 (90.9%) | 274/287 (95.5%) | 13/287 (4.5%) | 0/287 (0.0%) | — | 0/287 (0.0%) | 287/287 (100.0%) | 0/140 (0.0%) | 134/144 (93.1%) | 0 |
+| hybrid | 0.968/0.968/0.739 | 131/144 (91.0%) | 142/144 (98.6%) | 239/254 (94.1%) | 262/266 (98.5%) | 3/266 (1.1%) | 1/266 (0.4%) | — | 0/266 (0.0%) | 266/266 (100.0%) | 0/140 (0.0%) | 133/144 (92.4%) | 0 |
+| contexify | 0.984/0.979/0.783 | 131/144 (91.0%) | 140/144 (97.2%) | 241/254 (94.9%) | 287/292 (98.3%) | 4/292 (1.4%) | 1/292 (0.3%) | — | 0/292 (0.0%) | 292/292 (100.0%) | 0/140 (0.0%) | 131/144 (91.0%) | 0 |
+| graphiti | 0.960/0.956/0.699 | 67/144 (46.5%) | 107/144 (74.3%) | 166/254 (65.4%) | 261/309 (84.5%) | 45/309 (14.6%) | 3/309 (1.0%) | — | 0/309 (0.0%) | 309/309 (100.0%) | 0/140 (0.0%) | 100/144 (69.4%) | 0 |
+| mem0 | 0.968/0.942/0.744 | 99/144 (68.8%) | 130/144 (90.3%) | 199/254 (78.3%) | 279/297 (93.9%) | 17/297 (5.7%) | 1/297 (0.3%) | — | 0/297 (0.0%) | 297/297 (100.0%) | 0/140 (0.0%) | 113/144 (78.5%) | 0 |
+
+Rule / semantic passes by seed:
+
+| Seed | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 42 | 4 / 29 of 72 | 68 / 71 of 72 | 63 / 68 of 72 | 65 / 71 of 72 | 65 / 70 of 72 | 33 / 53 of 72 | 52 / 68 of 72 |
+| 97 | 5 / 32 of 72 | 67 / 71 of 72 | 64 / 69 of 72 | 66 / 71 of 72 | 66 / 70 of 72 | 34 / 54 of 72 | 47 / 62 of 72 |
+
+Category breakdown (rule / semantic passes):
+
+| Category | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| brief | 0 / 0 of 8 | 8 / 8 of 8 | 3 / 4 of 8 | 8 / 8 of 8 | 8 / 8 of 8 | 0 / 3 of 8 | 2 / 4 of 8 |
+| business | 0 / 0 of 8 | 2 / 8 of 8 | 3 / 8 of 8 | 3 / 8 of 8 | 2 / 8 of 8 | 3 / 8 of 8 | 2 / 8 of 8 |
+| commitment | 6 / 6 of 24 | 24 / 24 of 24 | 24 / 24 of 24 | 24 / 24 of 24 | 24 / 24 of 24 | 19 / 21 of 24 | 23 / 24 of 24 |
+| conflict | 0 / 5 of 6 | 5 / 6 of 6 | 5 / 6 of 6 | 4 / 6 of 6 | 5 / 6 of 6 | 6 / 6 of 6 | 4 / 4 of 6 |
+| correction | 0 / 12 of 18 | 18 / 18 of 18 | 17 / 18 of 18 | 18 / 18 of 18 | 16 / 18 of 18 | 1 / 16 of 18 | 6 / 18 of 18 |
+| followup | 0 / 7 of 18 | 16 / 16 of 18 | 15 / 15 of 18 | 16 / 16 of 18 | 18 / 18 of 18 | 1 / 6 of 18 | 6 / 11 of 18 |
+| privacy | 3 / 18 of 18 | 18 / 18 of 18 | 16 / 18 of 18 | 16 / 18 of 18 | 18 / 18 of 18 | 16 / 18 of 18 | 18 / 18 of 18 |
+| relationships | 0 / 9 of 38 | 38 / 38 of 38 | 38 / 38 of 38 | 36 / 38 of 38 | 34 / 34 of 38 | 19 / 25 of 38 | 36 / 38 of 38 |
+| staleness | 0 / 4 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 2 / 4 of 6 | 2 / 5 of 6 |
+
+Checkpoint breakdown (rule / semantic passes):
+
+| Checkpoint | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| m3 | 9 / 61 of 144 | 135 / 142 of 144 | 127 / 137 of 144 | 131 / 142 of 144 | 131 / 140 of 144 | 67 / 107 of 144 | 99 / 130 of 144 |
+
+Paired 95% intervals (pass):
+
+- Contexify − none: +84.7 pp [+78.4, +91.2]
+- Contexify − keyword: -2.8 pp [-5.0, -0.8]
+- Contexify − vector: +2.8 pp [-1.5, +7.7]
+- Contexify − hybrid: +0.0 pp [-4.6, +3.9]
+- Contexify − graphiti: +44.4 pp [+34.3, +54.3]
+- Contexify − mem0: +22.2 pp [+16.8, +28.4]
+
+Paired 95% intervals (semantic_pass):
+
+- Contexify − none: +54.9 pp [+50.0, +59.6]
+- Contexify − keyword: -1.4 pp [-3.1, +0.0]
+- Contexify − vector: +2.1 pp [-1.4, +6.7]
+- Contexify − hybrid: -1.4 pp [-3.1, +0.0]
+- Contexify − graphiti: +22.9 pp [+18.8, +28.5]
+- Contexify − mem0: +6.9 pp [+1.9, +12.7]
+
+### Loop
+
+| System | Hit/Recall/MRR@8 | Rule pass | Semantic pass | Required matched | Correct claims | Wrong | Unverified | Citation precision | Support recall | Unsupported facts | Gold coverage | Rule/judge agreement | Leaks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| none | 0.000/0.000/0.000 | 2/60 (3.3%) | 34/60 (56.7%) | 12/136 (8.8%) | 62/89 (69.7%) | 27/89 (30.3%) | 0/89 (0.0%) | — | 0/89 (0.0%) | 89/89 (100.0%) | 0/88 (0.0%) | 28/60 (46.7%) | 0 |
+| keyword | 0.900/0.796/0.811 | 41/60 (68.3%) | 51/60 (85.0%) | 98/136 (72.1%) | 157/171 (91.8%) | 13/171 (7.6%) | 1/171 (0.6%) | — | 0/171 (0.0%) | 171/171 (100.0%) | 0/88 (0.0%) | 50/60 (83.3%) | 0 |
+| vector | 0.800/0.675/0.592 | 36/60 (60.0%) | 42/60 (70.0%) | 82/136 (60.3%) | 139/166 (83.7%) | 27/166 (16.3%) | 0/166 (0.0%) | — | 0/166 (0.0%) | 166/166 (100.0%) | 0/88 (0.0%) | 52/60 (86.7%) | 0 |
+| hybrid | 0.900/0.783/0.786 | 42/60 (70.0%) | 48/60 (80.0%) | 94/136 (69.1%) | 146/167 (87.4%) | 19/167 (11.4%) | 2/167 (1.2%) | — | 0/167 (0.0%) | 167/167 (100.0%) | 0/88 (0.0%) | 50/60 (83.3%) | 0 |
+| contexify | 0.967/0.842/0.783 | 37/60 (61.7%) | 45/60 (75.0%) | 94/136 (69.1%) | 129/157 (82.2%) | 25/157 (15.9%) | 3/157 (1.9%) | — | 0/157 (0.0%) | 157/157 (100.0%) | 0/88 (0.0%) | 50/60 (83.3%) | 0 |
+| graphiti | 0.883/0.762/0.629 | 35/60 (58.3%) | 39/60 (65.0%) | 85/136 (62.5%) | 124/163 (76.1%) | 38/163 (23.3%) | 1/163 (0.6%) | — | 0/163 (0.0%) | 163/163 (100.0%) | 0/88 (0.0%) | 50/60 (83.3%) | 0 |
+| mem0 | 0.800/0.642/0.717 | 31/60 (51.7%) | 43/60 (71.7%) | 78/136 (57.4%) | 150/178 (84.3%) | 28/178 (15.7%) | 0/178 (0.0%) | — | 0/178 (0.0%) | 178/178 (100.0%) | 0/88 (0.0%) | 48/60 (80.0%) | 0 |
+
+Rule / semantic passes by seed:
+
+| Seed | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 42 | 1 / 16 of 30 | 20 / 25 of 30 | 17 / 20 of 30 | 20 / 24 of 30 | 19 / 20 of 30 | 17 / 20 of 30 | 17 / 23 of 30 |
+| 97 | 1 / 18 of 30 | 21 / 26 of 30 | 19 / 22 of 30 | 22 / 24 of 30 | 18 / 25 of 30 | 18 / 19 of 30 | 14 / 20 of 30 |
+
+Category breakdown (rule / semantic passes):
+
+| Category | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| commitment lifecycle | 2 / 4 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 5 of 6 | 6 / 6 of 6 | 6 / 6 of 6 |
+| cooling | 0 / 5 of 6 | 0 / 3 of 6 | 0 / 4 of 6 | 1 / 4 of 6 | 0 / 2 of 6 | 0 / 1 of 6 | 0 / 3 of 6 |
+| deadline correction | 0 / 1 of 6 | 6 / 6 of 6 | 4 / 5 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 4 / 4 of 6 |
+| followup | 0 / 0 of 6 | 0 / 1 of 6 | 1 / 1 of 6 | 0 / 2 of 6 | 4 / 4 of 6 | 0 / 1 of 6 | 0 / 1 of 6 |
+| identity correction | 0 / 3 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 3 / 5 of 6 | 5 / 3 of 6 | 6 / 6 of 6 |
+| referrals | 0 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 3 / 6 of 6 | 2 / 5 of 6 | 2 / 4 of 6 |
+| role correction | 0 / 7 of 12 | 12 / 12 of 12 | 12 / 12 of 12 | 12 / 12 of 12 | 11 / 11 of 12 | 12 / 12 of 12 | 10 / 11 of 12 |
+| staleness | 0 / 6 of 6 | 5 / 5 of 6 | 1 / 2 of 6 | 5 / 4 of 6 | 4 / 4 of 6 | 4 / 3 of 6 | 3 / 5 of 6 |
+| warming | 0 / 2 of 6 | 0 / 6 of 6 | 0 / 0 of 6 | 0 / 2 of 6 | 0 / 2 of 6 | 0 / 2 of 6 | 0 / 3 of 6 |
+
+Checkpoint breakdown (rule / semantic passes):
+
+| Checkpoint | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| m1 | 2 / 10 of 20 | 13 / 15 of 20 | 11 / 14 of 20 | 14 / 16 of 20 | 14 / 15 of 20 | 14 / 17 of 20 | 14 / 16 of 20 |
+| m2 | 0 / 9 of 20 | 14 / 19 of 20 | 12 / 14 of 20 | 14 / 16 of 20 | 13 / 16 of 20 | 12 / 12 of 20 | 8 / 12 of 20 |
+| m3 | 0 / 15 of 20 | 14 / 17 of 20 | 13 / 14 of 20 | 14 / 16 of 20 | 10 / 14 of 20 | 9 / 10 of 20 | 9 / 15 of 20 |
+
+Paired 95% intervals (pass):
+
+- Contexify − none: +58.3 pp [+36.7, +78.3]
+- Contexify − keyword: -6.7 pp [-25.0, +13.3]
+- Contexify − vector: +1.7 pp [-18.3, +23.3]
+- Contexify − hybrid: -8.3 pp [-26.7, +11.7]
+- Contexify − graphiti: +3.3 pp [-10.0, +20.0]
+- Contexify − mem0: +10.0 pp [-8.3, +28.3]
+
+Paired 95% intervals (semantic_pass):
+
+- Contexify − none: +18.3 pp [-8.3, +43.3]
+- Contexify − keyword: -10.0 pp [-26.7, +6.7]
+- Contexify − vector: +5.0 pp [-10.0, +21.7]
+- Contexify − hybrid: -5.0 pp [-15.0, +6.7]
+- Contexify − graphiti: +10.0 pp [-1.7, +23.3]
+- Contexify − mem0: +3.3 pp [-11.7, +20.0]
+
+### Combined
+
+| System | Hit/Recall/MRR@8 | Rule pass | Semantic pass | Required matched | Correct claims | Wrong | Unverified | Citation precision | Support recall | Unsupported facts | Gold coverage | Rule/judge agreement | Leaks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| none | 0.000/0.000/0.000 | 11/204 (5.4%) | 95/204 (46.6%) | 23/390 (5.9%) | 185/291 (63.6%) | 106/291 (36.4%) | 0/291 (0.0%) | — | 0/291 (0.0%) | 291/291 (100.0%) | 0/228 (0.0%) | 120/204 (58.8%) | 0 |
+| keyword | 0.957/0.923/0.775 | 176/204 (86.3%) | 193/204 (94.6%) | 341/390 (87.4%) | 427/443 (96.4%) | 13/443 (2.9%) | 3/443 (0.7%) | — | 0/443 (0.0%) | 443/443 (100.0%) | 0/228 (0.0%) | 187/204 (91.7%) | 0 |
+| vector | 0.898/0.853/0.670 | 163/204 (79.9%) | 179/204 (87.7%) | 313/390 (80.3%) | 413/453 (91.2%) | 40/453 (8.8%) | 0/453 (0.0%) | — | 0/453 (0.0%) | 453/453 (100.0%) | 0/228 (0.0%) | 186/204 (91.2%) | 0 |
+| hybrid | 0.946/0.909/0.754 | 173/204 (84.8%) | 190/204 (93.1%) | 333/390 (85.4%) | 408/433 (94.2%) | 22/433 (5.1%) | 3/433 (0.7%) | — | 0/433 (0.0%) | 433/433 (100.0%) | 0/228 (0.0%) | 183/204 (89.7%) | 0 |
+| contexify | 0.978/0.935/0.783 | 168/204 (82.4%) | 185/204 (90.7%) | 335/390 (85.9%) | 416/449 (92.7%) | 29/449 (6.5%) | 4/449 (0.9%) | — | 0/449 (0.0%) | 449/449 (100.0%) | 0/228 (0.0%) | 181/204 (88.7%) | 0 |
+| graphiti | 0.935/0.893/0.676 | 102/204 (50.0%) | 146/204 (71.6%) | 251/390 (64.4%) | 385/472 (81.6%) | 83/472 (17.6%) | 4/472 (0.8%) | — | 0/472 (0.0%) | 472/472 (100.0%) | 0/228 (0.0%) | 150/204 (73.5%) | 0 |
+| mem0 | 0.914/0.845/0.735 | 130/204 (63.7%) | 173/204 (84.8%) | 277/390 (71.0%) | 429/475 (90.3%) | 45/475 (9.5%) | 1/475 (0.2%) | — | 0/475 (0.0%) | 475/475 (100.0%) | 0/228 (0.0%) | 161/204 (78.9%) | 0 |
+
+Rule / semantic passes by seed:
+
+| Seed | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 42 | 5 / 45 of 102 | 88 / 96 of 102 | 80 / 88 of 102 | 85 / 95 of 102 | 84 / 90 of 102 | 50 / 73 of 102 | 69 / 91 of 102 |
+| 97 | 6 / 50 of 102 | 88 / 97 of 102 | 83 / 91 of 102 | 88 / 95 of 102 | 84 / 95 of 102 | 52 / 73 of 102 | 61 / 82 of 102 |
+
+Category breakdown (rule / semantic passes):
+
+| Category | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| brief | 0 / 0 of 8 | 8 / 8 of 8 | 3 / 4 of 8 | 8 / 8 of 8 | 8 / 8 of 8 | 0 / 3 of 8 | 2 / 4 of 8 |
+| business | 0 / 0 of 8 | 2 / 8 of 8 | 3 / 8 of 8 | 3 / 8 of 8 | 2 / 8 of 8 | 3 / 8 of 8 | 2 / 8 of 8 |
+| commitment | 6 / 6 of 24 | 24 / 24 of 24 | 24 / 24 of 24 | 24 / 24 of 24 | 24 / 24 of 24 | 19 / 21 of 24 | 23 / 24 of 24 |
+| commitment lifecycle | 2 / 4 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 5 of 6 | 6 / 6 of 6 | 6 / 6 of 6 |
+| conflict | 0 / 5 of 6 | 5 / 6 of 6 | 5 / 6 of 6 | 4 / 6 of 6 | 5 / 6 of 6 | 6 / 6 of 6 | 4 / 4 of 6 |
+| cooling | 0 / 5 of 6 | 0 / 3 of 6 | 0 / 4 of 6 | 1 / 4 of 6 | 0 / 2 of 6 | 0 / 1 of 6 | 0 / 3 of 6 |
+| correction | 0 / 12 of 18 | 18 / 18 of 18 | 17 / 18 of 18 | 18 / 18 of 18 | 16 / 18 of 18 | 1 / 16 of 18 | 6 / 18 of 18 |
+| deadline correction | 0 / 1 of 6 | 6 / 6 of 6 | 4 / 5 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 4 / 4 of 6 |
+| followup | 0 / 7 of 24 | 16 / 17 of 24 | 16 / 16 of 24 | 16 / 18 of 24 | 22 / 22 of 24 | 1 / 7 of 24 | 6 / 12 of 24 |
+| identity correction | 0 / 3 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 3 / 5 of 6 | 5 / 3 of 6 | 6 / 6 of 6 |
+| privacy | 3 / 18 of 18 | 18 / 18 of 18 | 16 / 18 of 18 | 16 / 18 of 18 | 18 / 18 of 18 | 16 / 18 of 18 | 18 / 18 of 18 |
+| referrals | 0 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 6 / 6 of 6 | 3 / 6 of 6 | 2 / 5 of 6 | 2 / 4 of 6 |
+| relationships | 0 / 9 of 38 | 38 / 38 of 38 | 38 / 38 of 38 | 36 / 38 of 38 | 34 / 34 of 38 | 19 / 25 of 38 | 36 / 38 of 38 |
+| role correction | 0 / 7 of 12 | 12 / 12 of 12 | 12 / 12 of 12 | 12 / 12 of 12 | 11 / 11 of 12 | 12 / 12 of 12 | 10 / 11 of 12 |
+| staleness | 0 / 10 of 12 | 11 / 11 of 12 | 7 / 8 of 12 | 11 / 10 of 12 | 10 / 10 of 12 | 6 / 7 of 12 | 5 / 10 of 12 |
+| warming | 0 / 2 of 6 | 0 / 6 of 6 | 0 / 0 of 6 | 0 / 2 of 6 | 0 / 2 of 6 | 0 / 2 of 6 | 0 / 3 of 6 |
+
+Checkpoint breakdown (rule / semantic passes):
+
+| Checkpoint | none | keyword | vector | hybrid | contexify | graphiti | mem0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| m1 | 2 / 10 of 20 | 13 / 15 of 20 | 11 / 14 of 20 | 14 / 16 of 20 | 14 / 15 of 20 | 14 / 17 of 20 | 14 / 16 of 20 |
+| m2 | 0 / 9 of 20 | 14 / 19 of 20 | 12 / 14 of 20 | 14 / 16 of 20 | 13 / 16 of 20 | 12 / 12 of 20 | 8 / 12 of 20 |
+| m3 | 9 / 76 of 164 | 149 / 159 of 164 | 140 / 151 of 164 | 145 / 158 of 164 | 141 / 154 of 164 | 76 / 117 of 164 | 108 / 145 of 164 |
+
+Paired 95% intervals (pass):
+
+- Contexify − none: +77.0 pp [+68.3, +84.9]
+- Contexify − keyword: -3.9 pp [-9.8, +2.2]
+- Contexify − vector: +2.5 pp [-4.3, +9.4]
+- Contexify − hybrid: -2.5 pp [-9.4, +4.4]
+- Contexify − graphiti: +32.4 pp [+22.4, +42.3]
+- Contexify − mem0: +18.6 pp [+11.4, +25.5]
+
+Paired 95% intervals (semantic_pass):
+
+- Contexify − none: +44.1 pp [+32.7, +53.4]
+- Contexify − keyword: -3.9 pp [-9.7, +1.1]
+- Contexify − vector: +2.9 pp [-2.5, +8.8]
+- Contexify − hybrid: -2.5 pp [-5.9, +1.0]
+- Contexify − graphiti: +19.1 pp [+13.6, +24.5]
+- Contexify − mem0: +5.9 pp [+0.0, +12.1]
+
+### Deadline spot-check
+
+| System | Date + attached gold | Agree with semantic pass + all claims traced |
+|---|---:|---:|
+| none | 0/6 | 6/6 |
+| keyword | 0/6 | 6/6 |
+| vector | 0/6 | 6/6 |
+| hybrid | 0/6 | 6/6 |
+| contexify | 0/6 | 6/6 |
+| graphiti | 0/6 | 6/6 |
+| mem0 | 0/6 | 6/6 |
+
+### Ingest and usage
+
+| Seed | System | Ingest seconds | Median retrieval | Ingest input / output tokens | Ingest cost | Answer cost | Judge cost |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 42 | none | 0.00 | 0.00 ms | 0 / 0 | $0.0000 | $0.0164 | $0.0358 |
+| 42 | keyword | 0.02 shared | 1.60 ms | 0 / 0 | $0.0000 | $0.0330 | $0.0642 |
+| 42 | vector | 0.02 shared | 1.14 ms | 0 / 0 | $0.0000 | $0.0329 | $0.0634 |
+| 42 | hybrid | 0.02 shared | 1.63 ms | 0 / 0 | $0.0000 | $0.0327 | $0.0545 |
+| 42 | contexify | 134.69 | 0.81 ms | 156,225 / 49,168 | $0.1412 | $0.0348 | $0.0647 |
+| 42 | graphiti | 1058.64 | 35.50 ms | 6,519,294 / 483,684 | $3.1751 | $0.0263 | $0.0643 |
+| 42 | mem0 | 1211.08 | 19.18 ms | 2,746,483 / 481,384 | $1.7441 | $0.0287 | $0.0645 |
+| 97 | none | 0.00 | 0.00 ms | 0 / 0 | $0.0000 | $0.0165 | $0.0364 |
+| 97 | keyword | 0.01 shared | 1.01 ms | 0 / 0 | $0.0000 | $0.0331 | $0.0634 |
+| 97 | vector | 0.01 shared | 0.61 ms | 0 / 0 | $0.0000 | $0.0332 | $0.0636 |
+| 97 | hybrid | 0.01 shared | 1.67 ms | 0 / 0 | $0.0000 | $0.0334 | $0.0558 |
+| 97 | contexify | 134.20 | 0.89 ms | 157,283 / 46,657 | $0.1376 | $0.0357 | $0.0658 |
+| 97 | graphiti | 1078.56 | 36.01 ms | 6,540,828 / 493,921 | $3.2216 | $0.0270 | $0.0649 |
+| 97 | mem0 | 1406.42 | 17.87 ms | 2,748,276 / 482,175 | $1.7518 | $0.0288 | $0.0643 |
+
+Provider-reported total: $11.4090
+
+## Earlier single-checkpoint benchmark: method
 
 - **Expanded data:** Seeds 42 and 97 each generate 1,000 fictional records and 72 tasks. Each retains the original 12-task suite and adds eight distinct client cases plus seeded distractors. The cases vary people, businesses, dates, and scopes, but share task templates. Follow-ups, relationship history, similar names, promises, corrections, and briefs account for 53 of the 72 tasks per seed. Sources include emails, calendar events, meeting notes, and explicit owner corrections. Eighteen restricted originals or copies per seed are excluded before ingestion. Answer keys in [the fixture generator](benchmarks/fixture.py) and [expanded workload](benchmarks/workload.py) never enter extraction or answering prompts.
 - **Memory systems:** No memory passes an empty context. Keyword, vector, and hybrid search index the permitted raw records. Contexify runs its Markdown backfill, meeting, and consolidation skills on the model, then materializes the resulting proposals using its local engine and indexes the artifacts. Mem0 uses native per-record `infer=True` with chronological waves of eight on local Qdrant. Graphiti uses native 125-record bulk episode batches in an isolated group on local Neo4j, with 12 concurrent operations. Both protocol stores started empty for each seed. All vector systems use the same local Potion embeddings.
