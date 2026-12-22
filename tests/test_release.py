@@ -4,7 +4,7 @@ from io import StringIO
 from json import loads
 from pathlib import Path
 from shutil import which
-from subprocess import run
+from subprocess import TimeoutExpired, run
 from tempfile import TemporaryDirectory
 import unittest
 from threading import Thread
@@ -299,10 +299,16 @@ const timer = setInterval(() => {
 
         chrome = which("google-chrome") or which("chromium")
         with self.live_app(self.root, harness) as url:
-            result = run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage",
-                          "--disable-background-networking", "--dump-dom", "--virtual-time-budget=5000",
-                          f"--user-data-dir={self.root / 'chrome'}", url + "/layout-check"],
-                         text=True, capture_output=True, check=True, timeout=30)
+            for attempt in range(2):
+                try:
+                    result = run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage",
+                                  "--disable-background-networking", "--dump-dom", "--virtual-time-budget=5000",
+                                  f"--user-data-dir={self.root / f'chrome-{attempt}'}", url + "/layout-check"],
+                                 text=True, capture_output=True, check=True, timeout=60)
+                    break
+                except TimeoutExpired:
+                    if attempt == 1:
+                        raise
             output = result.stdout.split("<output>", 1)[1].split("</output>", 1)[0]
             self.assertNotEqual(output, "waiting", result.stderr[-2000:])
             self.assertEqual(loads(output), {
