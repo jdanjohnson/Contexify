@@ -7,13 +7,41 @@ import unittest
 
 from contexify.memory import Observation, Source, Touch, materialize, relationships, visible_sources
 from contexify.search import Document, Index, Lesson, chunks, match_lessons
-from contexify.workspace import build, check_freshness, documents, rebuild
+from contexify.workspace import build, check_freshness, documents, raw_evidence_documents, rebuild
 
 
 TODAY = date(2030, 5, 20)
 
 
 class EngineTest(unittest.TestCase):
+    def test_combined_recall_indexes_raw_evidence_without_reviving_superseded_claims(self):
+        sources = [
+            Source("old", "Original turquoise proposal is due Friday.", "2030-05-01", "email"),
+            Source("owner", "Correction: proposal is due Monday.", "2030-05-10", "owner"),
+            Source("raw", "The attachment was named bluebonnet.", "2030-05-15", "note"),
+            Source("private", "Private access code.", "2030-05-16", "email", ("private",)),
+            Source("forward", "Reformatted access code.", "2030-05-17", "email", copy_of="private"),
+            Source("forgotten", "Forgotten memo.", "2030-05-18", "note"),
+            Source("future", "Future memo.", "2030-05-21", "note"),
+        ]
+        observations = [
+            Observation("Dana", "deadline", "Friday", "old"),
+            Observation("Dana", "deadline", "Monday", "owner", direct=True),
+        ]
+        view = build({"sources": list(map(asdict, sources)), "observations": list(map(asdict, observations))},
+                     as_of=TODAY, forgotten={"forgotten"})
+        artifacts = list(documents(view))
+        self.assertFalse(any("Friday" in doc.text for doc in artifacts))
+        raw = list(raw_evidence_documents(view, sources))
+        self.assertEqual({doc.id for doc in raw}, {"source:old", "source:owner", "source:raw"})
+        self.assertIn("superseded: Dana · deadline", raw[0].text)
+        self.assertIn("Raw evidence, not current state", raw[0].text)
+        with Index([*artifacts, *raw]) as index:
+            self.assertEqual(index.query("bluebonnet")[0][0].id, "source:raw")
+            self.assertTrue(any("owner-confirmed" in doc.text for doc, _ in index.query("Monday")))
+        changed = [replace(item, text="edited") if item.id == "raw" else item for item in sources]
+        self.assertNotIn("source:raw", {doc.id for doc in raw_evidence_documents(view, changed)})
+
     def test_identity_split_and_assignment_override_repeated_import(self):
         sources = [Source("old", "initial", "2030-03-01", "note"),
                    Source("merge", "merge", "2030-03-02", "owner"),

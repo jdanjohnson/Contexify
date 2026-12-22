@@ -115,6 +115,27 @@ def documents(view):
                        claims_markdown(rows), sources)
 
 
+def raw_evidence_documents(view, sources, *, allowed=(), forgotten=()):
+    visible, _ = visible_sources(sources, allowed=allowed, forgotten=forgotten)
+    historical = defaultdict(set)
+    for claim in view["claims"]:
+        if claim["state"] in {"stale", "superseded"}:
+            for ref in claim["sources"]:
+                historical[ref].add(f"{claim['state']}: {claim['subject']} · {claim['field']}")
+    as_of = date.fromisoformat(view["as_of"])
+    for ref, source in visible.items():
+        if utc(source.observed).date() > as_of or view["evidence"].get(ref) != evidence_hash(source.text):
+            continue
+        status = historical[ref] | historical.get(source.copy_of, set())
+        notice = " Contains " + "; ".join(sorted(status)) + "." if status else ""
+        yield Document(
+            f"source:{ref}",
+            f"Raw evidence, not current state on its own.{notice}\n"
+            f"{source.observed[:10]} · {source.kind} · {source.text}",
+            (ref,),
+        )
+
+
 def build(data, *, as_of: date, allowed=(), forgotten=()):
     sources = [Source(**row) for row in data.get("sources", [])]
     observations = [Observation(**row) for row in data.get("observations", [])]

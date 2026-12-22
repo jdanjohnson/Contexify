@@ -2,11 +2,12 @@
 
 import argparse
 from datetime import date
+from itertools import chain
 from pathlib import Path
 
 from .memory import Source
 from .search import Index, Lesson, load_embedder, match_lessons
-from .workspace import check_freshness, documents, dumps, read_json, rebuild
+from .workspace import check_freshness, documents, dumps, raw_evidence_documents, read_json, rebuild
 
 
 def main(argv=None):
@@ -22,6 +23,8 @@ def main(argv=None):
             command.add_argument("source")
     search = subs.add_parser("search")
     search.add_argument("--workspace", type=Path, required=True)
+    search.add_argument("--input", type=Path, help="also search eligible raw sources from the build input")
+    search.add_argument("--allow-tag", action="append", default=[])
     search.add_argument("--model", type=Path)
     search.add_argument("--mode", choices=("keyword", "vector", "hybrid"), default="keyword")
     search.add_argument("--limit", default=8, type=int)
@@ -51,7 +54,14 @@ def main(argv=None):
                 sources = (Source(**row) for row in read_json(args.input)["sources"])
                 result = check_freshness(view, sources, as_of=args.as_of)
             else:
-                with Index(documents(view), load_embedder(args.model) if args.model else None) as index:
+                docs = documents(view)
+                if args.input:
+                    sources = (Source(**row) for row in read_json(args.input)["sources"])
+                    tombstones = args.workspace / ".contexify" / "forgotten.json"
+                    raw = raw_evidence_documents(view, sources, allowed=args.allow_tag,
+                                                 forgotten=read_json(tombstones) if tombstones.exists() else ())
+                    docs = chain(docs, raw)
+                with Index(docs, load_embedder(args.model) if args.model else None) as index:
                     result = [{"id": doc.id, "text": doc.text, "sources": doc.sources, "score": score}
                               for doc, score in index.query(args.query, mode=args.mode, limit=args.limit)]
         print(dumps(result), end="")

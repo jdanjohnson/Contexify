@@ -33,9 +33,10 @@ def paired_interval(first, second, *, draws=5000):
     return estimates[int(draws * .025)], estimates[min(draws - 1, int(draws * .975))]
 
 
-def load_runs(root, seeds):
+def load_runs(root, seeds, *, local_only=False):
+    modes = ("local",) if local_only else ("local", "graphiti", "mem0")
     return {
-        seed: {name: result for mode in ("local", "graphiti", "mem0")
+        seed: {name: result for mode in modes
                for name, result in read_json(root / str(seed) / f"{mode}-results.json").items()}
         for seed in seeds
     }
@@ -96,28 +97,29 @@ def print_fact_table(rows_by_system):
 
 
 def report_timeline(runs):
+    systems = tuple(name for name in SYSTEMS if name in next(iter(runs.values())))
     for suite in ("existing", "loop", "combined"):
         print(f"\n## {suite.title()}\n")
         matches = {name: [(seed, r) for seed, run in runs.items() for r in run[name]["rows"]
-                          if suite == "combined" or r["suite"] == suite] for name in SYSTEMS}
+                          if suite == "combined" or r["suite"] == suite] for name in systems}
         rows = {name: [r for _, r in matched] for name, matched in matches.items()}
         print_fact_table(rows)
         print("\nRule / semantic passes by seed:\n")
-        print("| Seed | " + " | ".join(SYSTEMS) + " |")
-        print("|---|" + "---:|" * len(SYSTEMS))
+        print("| Seed | " + " | ".join(systems) + " |")
+        print("|---|" + "---:|" * len(systems))
         for seed in runs:
             cells = []
-            for name in SYSTEMS:
+            for name in systems:
                 subset_rows = [r for row_seed, r in matches[name] if row_seed == seed]
                 m = fact_metrics(subset_rows)
                 cells.append(f"{m['rule_passes']} / {m['semantic_passes']} of {m['tasks']}")
             print(f"| {seed} | " + " | ".join(cells) + " |")
         for subset in ("category", "checkpoint"):
             print(f"\n{subset.title()} breakdown (rule / semantic passes):\n")
-            print("| " + subset.title() + " | " + " | ".join(SYSTEMS) + " |")
-            print("|---|" + "---:|" * len(SYSTEMS))
+            print("| " + subset.title() + " | " + " | ".join(systems) + " |")
+            print("|---|" + "---:|" * len(systems))
             for key in sorted({r[subset] for r in rows["contexify"]}):
-                parts = [[r for r in rows[name] if r[subset] == key] for name in SYSTEMS]
+                parts = [[r for r in rows[name] if r[subset] == key] for name in systems]
                 cells = [f"{sum(r['pass'] for r in batch)} / {sum(r['semantic_pass'] for r in batch)} of {len(batch)}"
                          for batch in parts]
                 print(f"| {key} | " + " | ".join(cells) + " |")
@@ -125,7 +127,7 @@ def report_timeline(runs):
             print(f"\nPaired 95% intervals ({measure}):\n")
             outcomes = {name: {(seed, r["case"], r["task"]): r[measure] for seed, r in matched}
                         for name, matched in matches.items()}
-            for name in SYSTEMS:
+            for name in systems:
                 if name == "contexify":
                     continue
                 a, b = outcomes["contexify"], outcomes[name]
@@ -135,12 +137,12 @@ def report_timeline(runs):
     print("\n## Deadline spot-check\n")
     print("| System | Date + attached gold | Agree with semantic pass + all claims traced |")
     print("|---|---:|---:|")
-    for name in SYSTEMS:
+    for name in systems:
         sample = [r for run in runs.values() for r in run[name]["rows"] if r["deadline_spot"] is not None]
         agrees = sum(r["deadline_spot"] == (r["semantic_pass"] and r["claims"] > 0
                                            and r["traced_claims"] == r["claims"]) for r in sample)
         print(f"| {name} | {sum(r['deadline_spot'] for r in sample)}/{len(sample)} | {agrees}/{len(sample)} |")
-    rows_by_system = {name: [r for run in runs.values() for r in run[name]["rows"]] for name in SYSTEMS}
+    rows_by_system = {name: [r for run in runs.values() for r in run[name]["rows"]] for name in systems}
     if any("format_retries" in r["response"] for rows in rows_by_system.values() for r in rows):
         print("\n## Answer format and tool usage\n")
         print("| System | Answer retries | Invalid after retry | Search calls | Open calls | Successful opens |")
@@ -154,11 +156,11 @@ def report_timeline(runs):
             print(f"| {name} | {retries} | {invalid} | {sum(s['tool'] == 'search' for s in calls)} | "
                   f"{len(opens)} | {sum(bool(s['results']) for s in opens)} |")
     print("\n## Ingest and usage\n")
-    print("| Seed | System | Ingest seconds | Median retrieval | Ingest input / output tokens | Ingest cost | Answer cost | Judge cost |")
-    print("|---|---|---:|---:|---:|---:|---:|---:|")
+    print("| Seed | System | Ingest seconds | Median retrieval | Answer/tool summed seconds | Ingest input / output tokens | Ingest cost | Answer cost | Judge cost |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
     spend = 0
     for seed, run in runs.items():
-        for name in SYSTEMS:
+        for name in systems:
             result = run[name]
             checkpoints = result["checkpoints"].values()
             seconds = sum(block.get("ingest_seconds", 0) for block in checkpoints)
@@ -169,7 +171,9 @@ def report_timeline(runs):
                              for k in ("response", "judge")]
             spend += counts[2] + answer + judge
             retrieval = median(r["retrieval_ms"] for r in result["rows"])
-            print(f"| {seed} | {name} | {seconds:.2f}{shared} | {retrieval:.2f} ms | {counts[0]:,} / {counts[1]:,} | "
+            answer_seconds = sum(r["response"]["seconds"] for r in result["rows"])
+            print(f"| {seed} | {name} | {seconds:.2f}{shared} | {retrieval:.2f} ms | {answer_seconds:.2f} | "
+                  f"{counts[0]:,} / {counts[1]:,} | "
                   f"${counts[2]:.4f} | ${answer:.4f} | ${judge:.4f} |")
     print(f"\nProvider-reported total: ${spend:.4f}")
 
@@ -222,8 +226,11 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("seeds", nargs="+", type=int)
     parser.add_argument("--timeline", action="store_true")
+    parser.add_argument("--local-only", action="store_true", help="report a five-system local timeline run")
     args = parser.parse_args()
-    (report_timeline if args.timeline else report)(load_runs(args.root, args.seeds))
+    if args.local_only and not args.timeline:
+        parser.error("--local-only requires --timeline")
+    (report_timeline if args.timeline else report)(load_runs(args.root, args.seeds, local_only=args.local_only))
 
 
 if __name__ == "__main__":

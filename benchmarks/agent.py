@@ -68,7 +68,9 @@ class MemorySession:
             doc = None
             if arg in known_ids and arg in sources:
                 row = sources[arg]
-                doc = Document(f"source:{arg}", f"{row['observed']} · {row['kind']} · {row['text']}", (arg,))
+                doc = full_docs.get(f"source:{arg}") or Document(
+                    f"source:{arg}", f"{row['observed']} · {row['kind']} · {row['text']}", (arg,),
+                )
             elif arg in self.available:
                 doc = full_docs.get(arg, self.available[arg])
             accepted = self.include([doc], cap=self.cap) if doc else []

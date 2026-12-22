@@ -2,8 +2,9 @@
 
 from time import perf_counter
 
+from contexify.memory import Source
 from contexify.search import Index
-from contexify.workspace import atomic_write, build, documents, dumps, write_view
+from contexify.workspace import atomic_write, build, documents, dumps, raw_evidence_documents, write_view
 
 from .run import CONTEXT_BYTES, assess, extraction, raw_docs, usable, usage
 from .timeline import timeline
@@ -67,6 +68,7 @@ def run_timeline(args, embedder):
                     brief_docs, brief_result = synthesize(view, artifact_docs, path, skill_model)
                     artifact_docs.extend(brief_docs)
                     extraction_usage = usage([{"usage": extraction_usage}, brief_result])
+                    artifact_docs.extend(raw_evidence_documents(view, (Source(**row) for row in visible)))
                 with Index(artifact_docs, embedder) as memory:
                     evaluate("contexify", lambda q: [doc for doc, _ in memory.query(q, mode="hybrid")], {
                         "ingest_seconds": perf_counter() - t + extraction_seconds,

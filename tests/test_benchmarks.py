@@ -32,6 +32,16 @@ class BenchmarkTest(unittest.TestCase):
         self.assertNotIn("Do not show.", state.context)
         self.assertLessEqual(len(state.context.encode()), 215)
         self.assertIn("artifact:a", state.search_hits)
+
+    def test_agent_open_keeps_raw_evidence_status(self):
+        summary = Document("claim:a", "The current due date is Monday.", ("old",))
+        raw = Document("source:old", "Raw evidence. Superseded date: Friday.", ("old",))
+        state = MemorySession(1024)
+        state.include([summary], cap=1024)
+        sources = {"old": {"observed": "2030-05-01", "kind": "email", "text": "Friday"}}
+        state.execute({"tool": "open", "input": "old"}, lambda _: [], {raw.id: raw}, sources)
+        self.assertIn(raw.text, state.context)
+
     def test_structured_answer_retries_and_keeps_per_fact_citations(self):
         valid = {"facts": [{"text": "Due Monday.", "source_ids": ["due"]},
                            {"text": "Two locations.", "source_ids": ["scope"]}],
