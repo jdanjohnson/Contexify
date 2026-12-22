@@ -1,0 +1,147 @@
+# Contexify
+
+Contexify is the **compounding memory loop** for busy professionals and their personal agents. Start with the people you work with: who you last spoke to, who needs a follow-up, and what was actually agreed. Then capture the business facts and working preferences that help your agent make sense of those relationships. What you clarify today improves the next answer or brief.
+
+**v0:** The skills and engine work from this checkout. Chase and Morning Brief are proposed example apps, not included. The walkthrough uses fictional data.
+
+```text
+Sources → Skills + automations → Artifacts → Recall and use
+                   ↑                                 |
+                   +-------- owner corrections ------+
+```
+
+Contexify ships a folder of **agent assets** and a local engine, not a service. Your agent runs the skills using its own tools and permissions. That could be Claude Code, Zo, OpenClaw, Codex, or another agent that can read and write workspace files and follow instructions. There's no separate server to set up.
+
+## Install
+
+Copy [`agent-assets/`](agent-assets/README.md) into your agent's workspace. That's all the notes-only quickstart needs.
+
+To add the **Contexify engine**, run `python -m pip install -e .` from this checkout. For local semantic search, install `-e '.[search]'` instead and make a Model2Vec snapshot available locally. The engine is not published to PyPI.
+
+- **Hybrid search:** Find relevant memory in a big archive by words and meaning.
+- **Lesson recall:** Surface approved lessons when they match the current prompt, with a test for missed and unwanted matches.
+- **Relationship scoring:** Deduplicate interactions and turn that history into a relationship map Chase can use.
+- **Evidence checks:** Apply rules for sufficient support and flag stale claims.
+
+See the [engine input example](agent-assets/templates/input.md) for how skills call it and [benchmark reproduction instructions](BENCHMARKS.md) for the model and index setup.
+
+## Five-minute quickstart
+
+1. **Copy `agent-assets/` as `Contexify/`** in your agent's workspace and tell it to use the skills in `Contexify/skills/`.
+2. **Point your agent at a client call note.** For example, put this fictional note in `notes/northside-call.md`: “Dana at Northside Dental might want a proposal by Friday. I moved this call and another client call to the morning.”
+3. **Ask it to read the history.**
+
+   > Run Contexify backfill on `notes/`. Read the last 90 days. Tell me what you've learned about how I work, flag possible follow-ups, and export a context pack I can review.
+
+   Backfill is the first read through your history. In the Contexify folder, the agent writes `artifacts/profile.md`, `artifacts/open-follow-ups.md`, and a pack at `exports/context.md`. The profile can note that you **might** prefer morning calls. The follow-up is a guess, too:
+
+   ```markdown
+   # Open follow-ups
+
+   - **Guess:** Dana at Northside Dental might want a proposal by Friday.
+     Source: notes/northside-call.md
+   ```
+
+4. **Bring in a second source.** Point your agent at a later email from Dana, or give it a saved copy: “Could you send me a proposal by Friday?”
+
+   > Run Contexify. Read Dana's email and update my follow-ups.
+
+   The email **supports** the request and the Friday deadline. It doesn't mean you promised to send it.
+5. **Correct the details and export again.**
+
+   > Dana needs the proposal Monday, not Friday, and it's for two locations. Put it on my follow-up list, remember the correction, and refresh the context pack.
+
+   The updated pack shows:
+
+   ```markdown
+   - **Confirmed follow-up:** Send Dana at Northside Dental a proposal for two locations by Monday.
+     Sources: Dana's email (proposal request); your correction (scope and deadline).
+   ```
+
+   Review the pack before sharing it with Muse, a Grok bot, or another agent. Copy the pack, not the whole workspace. In a fresh chat, ask, “What's my next step with Dana?” The answer should use Monday, not Friday. Ask it to **“Run Contexify”** again later, or on a schedule, to pick up changes without undoing your correction.
+
+## How it works
+
+These are the files you keep and can move to another agent. Reconnect any sources separately; don't copy credentials.
+
+```text
+Contexify/
+  sources/        # What you want your agent to read
+  skills/         # Instructions your agent follows
+  automations/    # Instructions for scheduled runs
+  artifacts/      # Profile, people notes, commitments, and briefs
+  corrections.md  # What you've confirmed, corrected, or asked to forget
+  exports/        # Context packs for you to review
+```
+
+### 1. Sources: what your agent can already read
+
+A source is anything your agent can already read. Point it at the notes you want it to learn from, or ask it to use the email, calendar, or meeting tools you've already set up. You choose what's in scope. The source gives the agent material to read; the agent decides what to remember by following a skill.
+
+Start with a Markdown folder. Later you might add Gmail for direct replies, Google Calendar for dates and attendees, Granola for meeting summaries (not transcripts), or chat and task-board feedback for things you've said, changed, or finished.
+
+### 2. Skills and automations: how your agent learns
+
+A skill is a plain Markdown file that tells your agent what to read, what to look for, and which files to update. You can edit the starter skills or write your own. An automation is a saved instruction to run a skill when something changes or on a schedule your agent supports.
+
+- **Backfill** is the starter skill that reads the history you choose and produces a first profile and context pack.
+- **Run Contexify** looks for new or changed material, checks it against what the agent already learned, and applies your corrections.
+- **Meeting learning, consolidation, and weekly synthesis** turn recaps into possible follow-ups, check for support or disagreement, and summarize what changed.
+
+### 3. Artifacts: what your agent writes
+
+Artifacts are readable files, not a hidden memory store. Start with people notes, a relationship map, and open follow-ups. Add business and project notes, then a profile and briefs as you need them. Each claim says what the agent thinks it knows and where it got that idea.
+
+Skills interpret what they read. The engine can index the resulting files and rebuild the relationship map from logged interactions without asking a chat model. The “graph” is people and project files plus a relationship map, not a graph database. See [what runs in code and what runs as a skill](SPEC.md#what-runs-in-code-and-what-runs-as-a-skill).
+
+Dana's call note starts a **guess**. Her later email **supports** the proposal request; a forwarded copy doesn't add support. Your correction **confirms** the Monday deadline and two-location scope. If sources disagree and you haven't settled it, the agent should say so, not quietly pick a date.
+
+### 4. Recall: how your agent uses what it learned
+
+Ask a question the way you normally would. Your agent reads or searches its artifacts and answers with what it knows, how sure it is, and where it learned it. Ordinary file search is enough to start. Bigger archives can add a search index later.
+
+Your sharing rules apply to answers, briefs, and exports, including any source links or details that would give away private information. Those rules aren't a sandbox: if the agent shouldn't read something at all, don't give it access.
+
+## For operators
+
+| If you're trying to… | Point your agent at… | Ask for… |
+| --- | --- | --- |
+| Start the day | Calendar, inbox, and planning notes | “Write my morning brief. Include the Northside proposal if it's due today, and show me why.” |
+| Follow up with clients | Email and call notes | “What should I send Dana, and when?” |
+| Prepare for a meeting | Calendar, email, and project notes | “Catch me up before my next Northside call. What did Dana ask for, and what's still open?” |
+
+## Example apps
+
+Two optional apps we could open-source show what the loop is for. Both would start with fictional data, read the same artifacts, and save your feedback so the next run can use it.
+
+- **Chase** is a follow-up board. It ranks people, draft replies, and tasks using relationship notes and open commitments. You can hide someone or change their contact cadence or relationship type. Drafts are surfaced for your approval; nothing is sent automatically.
+- **Morning Brief** is a daily view that shows one item at a time. Each action does only what its label says: dismissing a card, for example, doesn't complete its task or send a message. When you correct a detail, the next brief can use the correction.
+
+Chase can list **Send Dana the two-location proposal by Monday**, and Morning Brief can show it on Monday. Both can point to Dana's request and your correction.
+
+## FAQ
+
+**Is this just search?** Search finds the note. Contexify keeps track of what that note supports, what is still a guess, and what you corrected. The test is whether the next brief or follow-up gets better.
+
+**Can I share just part of my memory?** Yes. Ask your agent for a shorter pack based on the permitted artifacts, then review it before handing it to another agent. The engine writes a default pack; it doesn't send it for you.
+
+**Does forgetting delete the original?** No. It removes the material from the files and search data Contexify manages, not from the original email, event, or note. It can't erase copies you've already shared.
+
+## Benchmarks: can the agent finish the task?
+
+On 12 fictional owner-operator tasks with the same answer model and context cap, **Contexify passed 11/12**. Raw vector search and BM25 each passed 10/12, raw hybrid passed 9/12, local Graphiti passed 8/12, local Mem0 passed 7/12, and no memory passed 2/12.
+
+Contexify's miss matters: it retrieved the owner-confirmed deadline, but the model still gave the wrong weekday in a fresh chat. None of the runs leaked the test secret, which the shared input filter had excluded. See [the benchmark report](BENCHMARKS.md) for reproduction commands, the scale and replay results, and what the small test does and doesn't show.
+
+## Roadmap
+
+- **Available in v0:** Starter skills, local engine, and a fictional benchmark you can reproduce.
+- **Next:** More varied benchmark scenarios, agent-specific setup examples, and fictional demos for Chase and Morning Brief.
+
+## Contributing
+
+Start with the [spec](SPEC.md). A small fictional example is more useful than a feature list: What would your agent miss or get wrong? Please don't submit real inboxes, calendars, or meeting notes.
+
+## License
+
+To be decided before release. MIT is proposed in the [spec](SPEC.md#open-questions).
