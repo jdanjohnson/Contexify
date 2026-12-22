@@ -146,7 +146,8 @@ def graphiti_store(args, model):
             graph = Graphiti(
                 "bolt://127.0.0.1:17687", "neo4j", "",
                 llm_client=OpenAIGenericClient(config, client=client, max_tokens=4000,
-                                               structured_output_mode="json_object"),
+                                               structured_output_mode=("json_schema" if args.model.startswith(
+                                                   "deepseek/") else "json_object")),
                 embedder=Embed(), cross_encoder=Rank(), max_coroutines=12,
             )
             try:
