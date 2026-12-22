@@ -96,6 +96,16 @@ def report_timeline(runs):
                           if suite == "combined" or r["suite"] == suite] for name in SYSTEMS}
         rows = {name: [r for _, r in matched] for name, matched in matches.items()}
         print_fact_table(rows)
+        print("\nRule / semantic passes by seed:\n")
+        print("| Seed | " + " | ".join(SYSTEMS) + " |")
+        print("|---|" + "---:|" * len(SYSTEMS))
+        for seed in runs:
+            cells = []
+            for name in SYSTEMS:
+                subset_rows = [r for row_seed, r in matches[name] if row_seed == seed]
+                m = fact_metrics(subset_rows)
+                cells.append(f"{m['rule_passes']} / {m['semantic_passes']} of {m['tasks']}")
+            print(f"| {seed} | " + " | ".join(cells) + " |")
         for subset in ("category", "checkpoint"):
             print(f"\n{subset.title()} breakdown (rule / semantic passes):\n")
             print("| " + subset.title() + " | " + " | ".join(SYSTEMS) + " |")
@@ -125,8 +135,8 @@ def report_timeline(runs):
                                            and r["traced_claims"] == r["claims"]) for r in sample)
         print(f"| {name} | {sum(r['deadline_spot'] for r in sample)}/{len(sample)} | {agrees}/{len(sample)} |")
     print("\n## Ingest and usage\n")
-    print("| Seed | System | Ingest seconds | Ingest input / output tokens | Ingest cost | Answer cost | Judge cost |")
-    print("|---|---|---:|---:|---:|---:|---:|")
+    print("| Seed | System | Ingest seconds | Median retrieval | Ingest input / output tokens | Ingest cost | Answer cost | Judge cost |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|")
     spend = 0
     for seed, run in runs.items():
         for name in SYSTEMS:
@@ -139,7 +149,8 @@ def report_timeline(runs):
             answer, judge = [sum(row[k].get("usage", {}).get("cost", 0) or 0 for row in result["rows"])
                              for k in ("response", "judge")]
             spend += counts[2] + answer + judge
-            print(f"| {seed} | {name} | {seconds:.2f}{shared} | {counts[0]:,} / {counts[1]:,} | "
+            retrieval = median(r["retrieval_ms"] for r in result["rows"])
+            print(f"| {seed} | {name} | {seconds:.2f}{shared} | {retrieval:.2f} ms | {counts[0]:,} / {counts[1]:,} | "
                   f"${counts[2]:.4f} | ${answer:.4f} | ${judge:.4f} |")
     print(f"\nProvider-reported total: ${spend:.4f}")
 
