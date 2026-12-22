@@ -18,10 +18,15 @@ class EngineTest(unittest.TestCase):
         copies = [Source(f"copy-{i}", f"Forward #{i}", "2030-05-16", "email", copy_of=base.id)
                   for i in range(10_000)]
         rows = [Observation("Dana", "website", "new website", row.id) for row in [base, *copies]]
-        self.assertEqual(materialize([base, *copies], rows, as_of=TODAY)[0]["state"], "guess")
+        claim = materialize([base, *copies], rows, as_of=TODAY)[0]
+        self.assertEqual(claim["state"], "guess")
+        self.assertEqual(claim["last_seen"], "2030-05-15")
+
+    def test_two_independent_items_support_a_fact(self):
+        base = Source("base", "Dana might want a new website", "2030-05-15", "meeting")
         extra = Source("independent", "Independent confirmation", "2030-05-17", "email")
-        rows.append(Observation("Dana", "website", "new website", extra.id))
-        self.assertEqual(materialize([base, *copies, extra], rows, as_of=TODAY)[0]["state"], "supported")
+        rows = [Observation("Dana", "website", "new website", row.id) for row in (base, extra)]
+        self.assertEqual(materialize([base, extra], rows, as_of=TODAY)[0]["state"], "supported")
 
     def test_conflict_and_owner_override_are_order_invariant(self):
         sources = [

@@ -1,6 +1,7 @@
 """Local FTS5 and optional Model2Vec search over bounded document chunks."""
 
 from dataclasses import dataclass
+from pathlib import Path
 import re
 import sqlite3
 
@@ -26,9 +27,11 @@ class Document:
 
 
 def load_embedder(path):
+    if not Path(path).is_dir():
+        raise ValueError("pass the local directory containing the Model2Vec snapshot")
     from model2vec import StaticModel
 
-    return StaticModel.from_pretrained(str(path), local_files_only=True, normalize=True)
+    return StaticModel.from_pretrained(str(path), normalize=True)
 
 
 def _unit_vectors(model, texts):

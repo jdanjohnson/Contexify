@@ -88,7 +88,8 @@ def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=())
     sources, roots = visible_sources(sources, allowed=allowed, forgotten=forgotten)
     conflicts = defaultdict(lambda: defaultdict(list))
     for obs in observations:
-        if obs.source in sources and utc(sources[obs.source].observed).date() <= as_of:
+        if (obs.source in sources and not sources[obs.source].copy_of
+                and utc(sources[obs.source].observed).date() <= as_of):
             conflicts[obs.subject, obs.field][normalized(obs.value)].append(obs)
     result = []
     for (subject, field), candidates in sorted(conflicts.items()):
@@ -106,7 +107,7 @@ def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=())
             if owner:
                 state = "confirmed"
                 owner_choices.append((utc(sources[latest.source].observed), latest.source, latest.value))
-            elif any(o.direct and not sources[o.source].copy_of for o in records) or (
+            elif any(o.direct for o in records) or (
                 latest.kind == "fact" and len(evidence) >= 2
             ):
                 state = "supported"
@@ -137,12 +138,11 @@ def relationships(sources, touches, *, as_of: date, overrides=None, allowed=(), 
     grouped = defaultdict(list)
     seen = set()
     for touch in sorted(touches, key=lambda t: (
-        bool(sources[t.source].copy_of) if t.source in sources else True,
         utc(sources[t.source].observed) if t.source in sources else utc("9999-01-01"),
         t.source, t.person, t.subject, t.channel, t.direction, t.attendees, tuple(t.others)
     )):
         source = sources.get(touch.source)
-        if not source or touch.attendees > 25 or utc(source.observed).date() > as_of:
+        if not source or source.copy_of or touch.attendees > 25 or utc(source.observed).date() > as_of:
             continue
         when = utc(source.observed)
         by_time = touch.person, touch.channel, when.replace(second=0, microsecond=0), normalized(touch.subject)
