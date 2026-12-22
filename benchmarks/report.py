@@ -140,6 +140,19 @@ def report_timeline(runs):
         agrees = sum(r["deadline_spot"] == (r["semantic_pass"] and r["claims"] > 0
                                            and r["traced_claims"] == r["claims"]) for r in sample)
         print(f"| {name} | {sum(r['deadline_spot'] for r in sample)}/{len(sample)} | {agrees}/{len(sample)} |")
+    rows_by_system = {name: [r for run in runs.values() for r in run[name]["rows"]] for name in SYSTEMS}
+    if any("format_retries" in r["response"] for rows in rows_by_system.values() for r in rows):
+        print("\n## Answer format and tool usage\n")
+        print("| System | Answer retries | Invalid after retry | Search calls | Open calls | Successful opens |")
+        print("|---|---:|---:|---:|---:|---:|")
+        for name, rows in rows_by_system.items():
+            responses = [r["response"] for r in rows]
+            retries = sum(r.get("format_retries", 0) for r in responses)
+            invalid = sum(r.get("format_invalid", False) for r in responses)
+            calls = [step for r in responses for step in r.get("tools", ())]
+            opens = [step for step in calls if step["tool"] == "open"]
+            print(f"| {name} | {retries} | {invalid} | {sum(s['tool'] == 'search' for s in calls)} | "
+                  f"{len(opens)} | {sum(bool(s['results']) for s in opens)} |")
     print("\n## Ingest and usage\n")
     print("| Seed | System | Ingest seconds | Median retrieval | Ingest input / output tokens | Ingest cost | Answer cost | Judge cost |")
     print("|---|---|---:|---:|---:|---:|---:|---:|")
