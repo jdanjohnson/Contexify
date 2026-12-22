@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 from tempfile import NamedTemporaryFile
 
 from .memory import Observation, Source, Touch, fingerprint, materialize, relationships, visible_sources
@@ -36,9 +37,26 @@ def evidence_hash(text):
     return sha256(text.encode()).hexdigest()
 
 
+def display_value(value):
+    weekdays = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+    def weekday(match):
+        try:
+            day = date.fromisoformat(match[0][:10])
+        except ValueError:
+            return match[0]
+        return f"{day.isoformat()} ({weekdays[day.weekday()]})"
+
+    return re.sub(r"\b\d{4}-\d{2}-\d{2}\b(?: \((?:" + "|".join(weekdays) + r")\))?",
+                  weekday, value)
+
+
 def claims_markdown(rows):
+    labels = {"confirmed": "owner-confirmed", "supported": "supported",
+              "guess": "guess", "conflicted": "conflicted — unresolved"}
     return "".join(
-        f"- **{r['state']}** · {r['subject']} · {r['field']}: {r['value']}\n"
+        f"- **{labels[r['state']]} · {r['kind']}** · {r['subject']} · "
+        f"{r['field']}: {display_value(r['value'])}\n"
         f"  Sources: {', '.join(r['sources'])}\n" for r in rows
     )
 
@@ -113,7 +131,13 @@ def write_view(workspace, view):
     atomic_write(artifacts / "open-follow-ups.md", "# Open follow-ups\n\n" + claims_markdown(followups))
     atomic_write(artifacts / "profile.md", "# What I think I know about you\n\n" +
                  claims_markdown(grouped["owner"]))
-    pack = "# Contexify context\n\n" + "\n\n".join(d.text for d in documents(view)) + "\n"
+    pack = (
+        "# Contexify context\n\n"
+        "Owner-confirmed values override earlier claims for the same detail. "
+        "Stale and superseded claims are omitted. A request is not a promise; "
+        "a guess or unresolved conflict is not settled.\n\n"
+        + "\n\n".join(d.text for d in documents(view)) + "\n"
+    )
     atomic_write(workspace / "exports" / "context.md", pack)
 
 

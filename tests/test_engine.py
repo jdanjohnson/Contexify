@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import date
 import importlib.util
 from pathlib import Path
@@ -42,6 +43,31 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(materialize(reversed(sources), reversed(obs), as_of=TODAY), result)
         self.assertEqual([row["value"] for row in result if row["state"] == "confirmed"],
                          ["Two locations, Monday"])
+
+    def test_current_exports_keep_request_type_and_correct_weekday(self):
+        sources = [
+            Source("meeting", "Maybe a proposal by Friday", "2030-05-13", "meeting"),
+            Source("email", "Could you send a proposal by Friday?", "2030-05-14", "email"),
+            Source("owner", "Monday instead", "2030-05-16", "owner"),
+        ]
+        obs = [Observation("Dana", "implementation proposal deadline", value, source.id,
+                           "request", direct=source.kind != "meeting")
+               for source, value in zip(sources, ("2030-05-17", "2030-05-17", "2030-05-20"))]
+        supported = materialize(sources[:2], obs[:2], as_of=TODAY)
+        self.assertIn("supported · request", next(documents({"claims": supported, "relationships": []})).text)
+        current = materialize(sources, obs, as_of=TODAY)
+        docs = list(documents({"claims": current, "relationships": []}))
+        self.assertEqual(len(docs), 1)
+        self.assertIn("owner-confirmed · request", docs[0].text)
+        self.assertIn("2030-05-20 (Monday)", docs[0].text)
+        self.assertNotIn("2030-05-17", docs[0].text)
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            rebuild(path, {"sources": list(map(asdict, sources)), "observations": list(map(asdict, obs))},
+                    as_of=TODAY)
+            pack = (path / "exports" / "context.md").read_text()
+            self.assertIn("2030-05-20 (Monday)", pack)
+            self.assertNotIn("2030-05-17", pack)
 
     def test_stale_and_changed_evidence(self):
         source = {"id": "email", "text": "Friday workshop", "observed": "2030-05-15", "kind": "email"}

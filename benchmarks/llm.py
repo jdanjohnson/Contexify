@@ -79,8 +79,12 @@ Use 'owner' as the subject of an inferred work preference. Use short stable fiel
 central noun in the source for the same fact, without appending dates or status to field names.
 Put conflicting values for the same fact under the same field; omit alternate/status suffixes.
 Use a meaningful text value, never a Boolean. Don't infer specifics from a vague 'no change' message.
-Keep deadline and scope for requested next steps as request/followup/commitment observations, even
-when the owner is correcting them. Keep tentative possibilities too, without marking them direct.
+Classify a question like "could you send" as kind=request and direct=true; never use fact for
+its deadline or scope. A possible request is kind=request and direct=false. An explicit promise
+is kind=commitment. Preserve the underlying request when an owner corrects its deadline or scope;
+use the same subject and fields for the corrections. Omit deadline or scope for "no change" alone.
+Use "<deliverable> deadline" and "<deliverable> scope" as field names across tentative, direct,
+and corrected statements. Keep the full identifying deliverable in those field names.
 Describe the actor, action and date together under the stable field for an action. Don't report an
 action as completed or as an owner promise unless the source directly says it.
 Dates: normalize deadlines to full ISO dates in values. Expires is ISO or null. A request or commitment
