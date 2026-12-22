@@ -144,6 +144,8 @@ Both apps read the same generated workspace. Start with the fictional `contexify
 
 Chase can list **Send Dana the two-location proposal by Monday**, and Morning Brief can show it on Monday. Both can point to Dana's request and your correction.
 
+**Memory Audit** lets you review and edit stored facts. Stop the other app or choose another port, then run `contexify serve memory --workspace Contexify-demo`. Confirm a guess, correct a value, forget a field, or resolve two names for the same person. See [Memory Audit](docs/memory-audit.md) for how edits persist.
+
 ## FAQ
 
 **Is this just search?** Search finds the note. Contexify keeps track of what that note supports, what is still a guess, and what you corrected. The test is whether the next brief or follow-up gets better.

@@ -39,7 +39,7 @@ contexify = "contexify.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-contexify = ["agent_assets/*.md", "agent_assets/*.json", "agent_assets/*/*.md"]
+contexify = ["agent_assets/*.md", "agent_assets/*.json", "agent_assets/*/*.md", "memory_ui/*"]
 
 [tool.ruff]
 target-version = "py310"

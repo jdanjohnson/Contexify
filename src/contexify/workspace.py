@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
-from .memory import (Observation, Source, Touch, fingerprint, materialize, relationships,
+from .memory import (Observation, Source, Touch, fingerprint, materialize, normalized, relationships,
                      resolve_identities, utc, visible_sources)
 from .search import Document
 
@@ -116,15 +116,17 @@ def documents(view):
 
 
 def raw_evidence_documents(view, sources, *, allowed=(), forgotten=()):
-    visible, _ = visible_sources(sources, allowed=allowed, forgotten=forgotten)
+    visible, roots = visible_sources(sources, allowed=allowed, forgotten=forgotten)
     historical = defaultdict(set)
     for claim in view["claims"]:
         if claim["state"] in {"stale", "superseded"}:
             for ref in claim["sources"]:
                 historical[ref].add(f"{claim['state']}: {claim['subject']} · {claim['field']}")
     as_of = date.fromisoformat(view["as_of"])
+    suppressed = {roots[ref] for ref in view.get("suppressed_raw", ()) if ref in roots}
     for ref, source in visible.items():
-        if utc(source.observed).date() > as_of or view["evidence"].get(ref) != evidence_hash(source.text):
+        if (roots[ref] in suppressed or utc(source.observed).date() > as_of
+                or view["evidence"].get(ref) != evidence_hash(source.text)):
             continue
         status = historical[ref] | historical.get(source.copy_of, set())
         notice = " Contains " + "; ".join(sorted(status)) + "." if status else ""
@@ -142,10 +144,15 @@ def build(data, *, as_of: date, allowed=(), forgotten=()):
     touches = [Touch(**row) for row in data.get("touches", [])]
     visible, _ = visible_sources(sources, allowed=allowed, forgotten=forgotten)
     dated = {key: source for key, source in visible.items() if utc(source.observed).date() <= as_of}
-    observations, touches, overrides = resolve_identities(
+    observations, touches, overrides, blocked, aliases = resolve_identities(
         dated, [row for row in observations if row.source in dated],
         [row for row in touches if row.source in dated], as_of=as_of, overrides=data.get("overrides"),
+        forgotten_fields=data.get("forgotten_fields", ()),
     )
+    suppressed = {row.source for row in observations
+                  if (normalized(row.subject), normalized(row.field)) in blocked}
+    observations = [row for row in observations
+                    if (normalized(row.subject), normalized(row.field)) not in blocked]
     claims = materialize(sources, observations, as_of=as_of, allowed=allowed, forgotten=forgotten)
     claim_sources = {ref for claim in claims if claim["state"] not in {"stale", "superseded"}
                      for ref in claim["sources"]}
@@ -155,8 +162,10 @@ def build(data, *, as_of: date, allowed=(), forgotten=()):
         "relationships": relationships(sources, touches, as_of=as_of, overrides=overrides,
                                        allowed=allowed, forgotten=forgotten),
         "overrides": overrides,
+        "identity_aliases": aliases,
         "evidence": {source.id: evidence_hash(source.text) for source in dated.values()},
         "source_links": {ref: dated[ref].link for ref in claim_sources if dated[ref].link},
+        "suppressed_raw": sorted(suppressed),
     }
 
 

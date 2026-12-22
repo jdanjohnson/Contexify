@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory Audit · Contexify</title>
+  <link rel="stylesheet" href="/memory.css">
+  <script src="/memory.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <span class="brand">Contexify <span aria-hidden="true">·</span> Memory</span>
+    <span id="count">Loading memory…</span>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>What Contexify remembers</h1>
+      <p>Review the facts your agent uses, see where they came from, and correct what it got wrong. Your word takes precedence.</p>
+    </div>
+    <label class="sr-only" for="search">Find a fact</label>
+    <input id="search" type="search" placeholder="Find a fact…">
+    <div id="filters" class="filters" aria-label="Filter stored facts"></div>
+    <p id="notice" role="status"></p>
+    <div id="facts"></div>
+    <details id="identity" hidden>
+      <summary>Manage people</summary>
+      <form id="identity-form">
+        <p>Merge one name into another, or keep two names separate. Use the original names to undo a merge.</p>
+        <div class="names">
+          <label>First name<input name="person" list="people" maxlength="300" required></label>
+          <label>Second name<input name="other" list="people" maxlength="300" required></label>
+        </div>
+        <datalist id="people"></datalist>
+        <div class="actions">
+          <button type="submit" name="action" value="merge">Merge into second</button>
+          <button type="submit" name="action" value="split">Keep separate</button>
+        </div>
+      </form>
+    </details>
+    <p id="as-of"></p>
+  </main>
+</body>
+</html>

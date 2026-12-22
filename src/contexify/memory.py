@@ -87,7 +87,7 @@ def visible_sources(sources, *, allowed=(), forgotten=()):
     return visible, roots
 
 
-def resolve_identities(sources, observations, touches, *, as_of, overrides=None):
+def resolve_identities(sources, observations, touches, *, as_of, overrides=None, forgotten_fields=()):
     records = [obs for obs in observations if obs.kind == "identity"
                and obs.source in sources and not sources[obs.source].copy_of
                and sources[obs.source].kind == "owner" and obs.direct
@@ -133,9 +133,13 @@ def resolve_identities(sources, observations, touches, *, as_of, overrides=None)
     for name, values in sorted((overrides or {}).items(),
                                key=lambda item: (item[0] == canonical(item[0]), item[0])):
         owner[canonical(name)].update(values)
+    blocked = {(normalized(canonical(subject)), normalized(field)) for subject, field in forgotten_fields}
+    names = {obs.subject for obs in observations if obs.kind != "identity"}
+    names.update(name for obs in records for name in (obs.subject, obs.value))
+    aliases = {name: canonical(name) for name in names if name != canonical(name)}
     return corrected, [replace(touch, person=canonical(touch.person),
                                others=tuple(canonical(other) for other in touch.others))
-                       for touch in touches], dict(owner)
+                       for touch in touches], dict(owner), blocked, aliases
 
 
 def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=()):
