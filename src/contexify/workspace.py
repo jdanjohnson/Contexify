@@ -77,11 +77,18 @@ def documents(view):
             f"Channels: {', '.join(row['channels'])}.",
             tuple(row["sources"]),
         )
+    grouped = defaultdict(list)
     for row in active_claims(view):
+        if row["state"] == "confirmed" and row["kind"] in {"request", "followup", "commitment"}:
+            grouped[row["subject"], row["kind"], tuple(row["sources"])].append(row)
+            continue
         yield Document(
             f"claim:{row['subject']}:{row['field']}:{fingerprint(row['value'])[:12]}",
             claims_markdown([row]), tuple(row["sources"]),
         )
+    for (subject, kind, sources), rows in grouped.items():
+        yield Document(f"confirmed:{subject}:{kind}:{fingerprint(dumps(rows))[:12]}",
+                       claims_markdown(rows), sources)
 
 
 def build(data, *, as_of: date, allowed=(), forgotten=()):

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from math import exp
+import re
 
 
 def normalized(text: str) -> str:
@@ -86,13 +87,30 @@ def visible_sources(sources, *, allowed=(), forgotten=()):
 
 def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=()):
     sources, roots = visible_sources(sources, allowed=allowed, forgotten=forgotten)
+    observations = [
+        obs for obs in observations if obs.source in sources and not sources[obs.source].copy_of
+        and utc(sources[obs.source].observed).date() <= as_of
+    ]
+    action_kinds = {"request", "followup", "commitment"}
+    parties = defaultdict(set)
+    corrected = set()
+    for obs in observations:
+        person = re.fullmatch(r".+ \(([^()]+)\)", obs.subject)
+        if not person or obs.kind not in action_kinds:
+            continue
+        key = normalized(person[1]), normalized(obs.field)
+        parties[key].add(obs.subject)
+        if obs.direct and sources[obs.source].kind == "owner":
+            corrected.add(key)
     conflicts = defaultdict(lambda: defaultdict(list))
     for obs in observations:
-        if (obs.source in sources and not sources[obs.source].copy_of
-                and utc(sources[obs.source].observed).date() <= as_of):
-            conflicts[obs.subject, obs.field][normalized(obs.value)].append(obs)
+        subject = obs.subject
+        key = normalized(subject), normalized(obs.field)
+        if obs.kind in action_kinds and key in corrected and len(parties[key]) == 1:
+            subject = next(iter(parties[key]))
+        conflicts[subject, normalized(obs.field)][normalized(obs.value)].append(obs)
     result = []
-    for (subject, field), candidates in sorted(conflicts.items()):
+    for (subject, _), candidates in sorted(conflicts.items()):
         rows = []
         owner_choices = []
         for _, records in sorted(candidates.items()):
@@ -111,14 +129,15 @@ def materialize(sources, observations, *, as_of: date, allowed=(), forgotten=())
                 latest.kind == "fact" and len(evidence) >= 2
             ):
                 state = "supported"
-            if latest.expires and date.fromisoformat(latest.expires) < as_of:
+            expiry = utc(latest.expires).date() if latest.expires else None
+            if expiry is not None and expiry < as_of:
                 state = "stale"
             rows.append({
-                "subject": subject, "field": field, "value": latest.value,
+                "subject": subject, "field": latest.field, "value": latest.value,
                 "kind": latest.kind, "state": state,
                 "sources": sorted(set(evidence.values()) | {latest.source}),
                 "last_seen": utc(sources[latest.source].observed).date().isoformat(),
-                "expires": latest.expires,
+                "expires": expiry.isoformat() if expiry else None,
             })
         if owner_choices:
             current = max(owner_choices)[2]

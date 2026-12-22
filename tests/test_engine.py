@@ -1,4 +1,4 @@
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 import importlib.util
 from pathlib import Path
@@ -50,17 +50,26 @@ class EngineTest(unittest.TestCase):
             Source("email", "Could you send a proposal by Friday?", "2030-05-14", "email"),
             Source("owner", "Monday instead", "2030-05-16", "owner"),
         ]
-        obs = [Observation("Dana", "implementation proposal deadline", value, source.id,
+        subjects = ("Dana (Northside)", "Northside", "Dana (Northside)")
+        obs = [Observation(subject, "implementation proposal deadline", value, source.id,
                            "request", direct=source.kind != "meeting")
-               for source, value in zip(sources, ("2030-05-17", "2030-05-17", "2030-05-20"))]
-        supported = materialize(sources[:2], obs[:2], as_of=TODAY)
+               for source, subject, value in zip(sources, subjects,
+                                                  ("2030-05-17", "2030-05-17", "2030-05-20"))]
+        obs.append(Observation(subjects[-1], "implementation proposal scope", "two locations",
+                               "owner", "request", direct=True))
+        supported = materialize(sources[:2], [obs[0], replace(obs[1], subject=subjects[0])], as_of=TODAY)
         self.assertIn("supported · request", next(documents({"claims": supported, "relationships": []})).text)
         current = materialize(sources, obs, as_of=TODAY)
         docs = list(documents({"claims": current, "relationships": []}))
         self.assertEqual(len(docs), 1)
         self.assertIn("owner-confirmed · request", docs[0].text)
         self.assertIn("2030-05-20 (Monday)", docs[0].text)
+        self.assertIn("two locations", docs[0].text)
         self.assertNotIn("2030-05-17", docs[0].text)
+        ambiguous = obs + [Observation("Other (Northside)", "implementation proposal deadline",
+                                       "2030-05-17", "email", "request", direct=True)]
+        result = materialize(sources, ambiguous, as_of=TODAY)
+        self.assertTrue(any(row["subject"] == "Northside" and row["state"] == "supported" for row in result))
         with TemporaryDirectory() as folder:
             path = Path(folder)
             rebuild(path, {"sources": list(map(asdict, sources)), "observations": list(map(asdict, obs))},
@@ -68,6 +77,12 @@ class EngineTest(unittest.TestCase):
             pack = (path / "exports" / "context.md").read_text()
             self.assertIn("2030-05-20 (Monday)", pack)
             self.assertNotIn("2030-05-17", pack)
+
+    def test_timestamp_expiry_is_normalized(self):
+        sources = [Source("note", "Expired plan", "2030-05-10", "note")]
+        obs = [Observation("Dana", "plan", "expired", "note", expires="2030-05-12T23:59:59Z")]
+        claim = materialize(sources, obs, as_of=TODAY)[0]
+        self.assertEqual((claim["state"], claim["expires"]), ("stale", "2030-05-12"))
 
     def test_stale_and_changed_evidence(self):
         source = {"id": "email", "text": "Friday workshop", "observed": "2030-05-15", "kind": "email"}

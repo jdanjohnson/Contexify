@@ -25,7 +25,8 @@ SYSTEM = (
     "Describe whether an item is a guess, a request, or an explicit commitment. "
     "Do not say something was sent or submitted unless the memory explicitly says it happened. "
     "If the question suggests a value and the owner confirmed a different one, answer no and "
-    "give the owner-confirmed value. For dates, copy the exact ISO date and only use a weekday "
+    "give the owner-confirmed value. When correcting a follow-up, give its current due date and "
+    "confirmed scope together if both are available. For dates, copy the exact ISO date and only use a weekday "
     "when the current evidence explicitly pairs it with that date. Don't echo the question's weekday. "
     "Return JSON with answer (string) and citations "
     "(a list of exact source IDs supplied with the relevant memory)."
@@ -308,7 +309,8 @@ def replay_scale(args, embedder):
 
 
 def reanswer(args):
-    tasks_by_query = {task["query"]: task["id"] for task in tasks()}
+    questions = expanded(args.size, args.seed)[1] if args.expanded else tasks()
+    tasks_by_query = {task["query"]: task["id"] for task in questions}
     for name in ("mem0", "graphiti"):
         path = args.output / f"{name}-results.json"
         if not path.exists():
@@ -320,7 +322,7 @@ def reanswer(args):
             return [Document(**doc) for doc in rows[tasks_by_query[query]]["retrieved"]]
 
         retrieval_times = {key: row["retrieval_ms"] for key, row in rows.items()}
-        answered = assess(name, tasks(), lookup, args.output, args.model, retrieval_times=retrieval_times)
+        answered = assess(name, questions, lookup, args.output, args.model, retrieval_times=retrieval_times)
         atomic_write(path, dumps({name: {**existing, **answered}}))
         print(name, answered["metrics"], flush=True)
 
