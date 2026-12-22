@@ -129,9 +129,9 @@ Chase can list **Send Dana the two-location proposal by Monday**, and Morning Br
 
 ## Benchmarks: can the agent finish the task?
 
-In **144 fictional task runs per system** (72 questions on each of two 1,000-record variants), Contexify passed **128/144**. Raw BM25 led at **134/144**, followed by raw hybrid at **130/144** and raw vector at **126/144**. Local Mem0 passed **98/144**, local Graphiti **75/144**, and no memory **19/144**. All systems used the same answering model and context cap. Simple search was competitive on this workload, which often names the exact client or deliverable.
+The benchmark separates three questions: **Did the system retrieve the right evidence? Did the agent get the facts right? Can you trace each claim to a source that supports it?** The [incremental workload](benchmarks/TIMELINE-RUBRIC.md) keeps the original 72 questions per seed and adds 30 name-free questions across three checkpoints, testing how answers change as relationships cool, commitments change, and owner corrections encounter conflicting records.
 
-The correction now answers **Monday, not Friday** in a fresh chat, but the model still omitted the scope required by the original check. Both staged runs correctly distinguished a guess, a request, and an owner-confirmed follow-up. See [the benchmark report](BENCHMARKS.md) for category results, uncertainty intervals, ingestion costs, and reproduction commands.
+In the **earlier, single-checkpoint run**, Contexify passed **128/144** tasks. Raw BM25 led at **134/144**, followed by raw hybrid at **130/144** and raw vector at **126/144**. Local Mem0 passed **98/144**, local Graphiti **75/144**, and no memory **19/144**. Simple search was competitive on this workload, which often named the exact client or deliverable. The model answered **Monday, not Friday** after a correction, but still omitted the scope required by the original check. See [the benchmark report](BENCHMARKS.md) for category results, uncertainty intervals, ingest costs, and reproduction commands.
 
 ## Roadmap
 
