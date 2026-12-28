@@ -348,6 +348,23 @@ const wait = async condition => {
         self.assertEqual(data["observations"][-1]["value"], "Water")
         self.assertNotIn("overrides", data)
 
+    def test_relationship_save_displays_server_normalized_tags(self):
+        data = self.fixture()
+        data["overrides"] = {"Dana Lane": {"tags": ["Northside"]}}
+        atomic_write(self.input, dumps(data))
+        rebuild(self.workspace, data, as_of=TODAY)
+        result = self.relationship_browser("""
+      await choose('Dana Lane');
+      const tags = overrides.elements.tags;
+      const before = tags.value;
+      tags.value = 'Northside, Northside';
+      overrides.requestSubmit();
+      await wait(() => changes.textContent === 'Relationship saved.');
+      return {before, after: tags.value};
+""")
+        self.assertEqual(result, {"before": "Northside", "after": "Northside"})
+        self.assertEqual(read_json(self.input)["overrides"], data["overrides"])
+
     def test_first_logged_decision_preserves_handwritten_corrections(self):
         self.fixture()
         readable = self.workspace / "corrections.md"

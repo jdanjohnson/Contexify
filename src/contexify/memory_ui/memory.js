@@ -52,7 +52,8 @@ async function edit(action, data, confirmation) {
     const previousOverrides = snapshot.overrides[previousPerson];
     snapshot = updated;
     render();
-    if (contact.value !== previousPerson ||
+    if ((action === "override" && contact.value === data.person) ||
+        contact.value !== previousPerson ||
         JSON.stringify(snapshot.overrides[contact.value]) !== JSON.stringify(previousOverrides)) {
       renderRelationship();
     }
