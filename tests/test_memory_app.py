@@ -2,6 +2,8 @@ from contextlib import contextmanager
 from datetime import date
 from json import loads
 from pathlib import Path
+from shutil import which
+from subprocess import TimeoutExpired, run
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
@@ -27,8 +29,10 @@ class MemoryAppTest(unittest.TestCase):
         self.pack = self.workspace / "exports" / "context.md"
 
     @contextmanager
-    def server(self, proposal_path=None):
+    def server(self, proposal_path=None, harness=None):
         with memory_server(self.workspace, 0, proposal_path) as server:
+            if harness is not None:
+                server.RequestHandlerClass = harness(server.RequestHandlerClass)
             thread = Thread(target=server.serve_forever)
             thread.start()
             try:
@@ -50,6 +54,83 @@ class MemoryAppTest(unittest.TestCase):
 
     def fact(self, snapshot, field):
         return next(row for row in snapshot["facts"] if row["field"] == field)
+
+    def relationship_browser(self, scenario):
+        chrome = which("google-chrome") or which("chromium")
+        if not chrome:
+            self.skipTest("Chrome or Chromium required")
+
+        def harness(handler):
+            class BrowserScenario(handler):
+                def send_header(self, keyword, value):
+                    if self.path == "/" and keyword == "Content-Security-Policy":
+                        value = value.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+                    super().send_header(keyword, value)
+
+                def do_GET(self):
+                    if self.path == "/relationship-check":
+                        html = """<!doctype html><meta charset="utf-8">
+<iframe src="/"></iframe><output>waiting</output>
+<script>
+const output = document.querySelector('output');
+const wait = async condition => {
+  for (let i = 0; i < 100; i++) {
+    if (condition()) return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error('UI did not reach expected state');
+};
+(async () => {
+  const frame = document.querySelector('iframe');
+  await wait(() => frame.contentDocument.querySelector('#relationship-settings')?.hidden === false);
+  const doc = frame.contentDocument;
+  const settings = doc.querySelector('#relationship-settings');
+  const overrides = doc.querySelector('#relationship-form');
+  const identity = doc.querySelector('#identity-form');
+  const changes = doc.querySelector('#notice');
+  const choose = async name => {
+    if (!settings.open) settings.querySelector('summary').click();
+    await wait(() => settings.open);
+    overrides.elements.person.value = name;
+    overrides.elements.person.dispatchEvent(new Event('change'));
+  };
+  const distinguish = async action => {
+    identity.elements.person.value = 'D. Lane';
+    identity.elements.other.value = 'Dana Lane';
+    identity.requestSubmit(identity.querySelector('button[value="' + action + '"]'));
+    await wait(() => changes.textContent ===
+      (action === 'merge' ? 'People merged.' : 'People kept separate.'));
+  };
+  const result = await (async () => {
+""" + scenario + """
+  })();
+  output.textContent = JSON.stringify(result);
+})().catch(error => { output.textContent = JSON.stringify({error: error.message}); });
+</script>"""
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.end_headers()
+                        self.wfile.write(html.encode())
+                    else:
+                        super().do_GET()
+
+            return BrowserScenario
+
+        with self.server(harness=harness) as url:
+            for attempt in range(2):
+                try:
+                    result = run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage",
+                                  "--disable-background-networking", "--dump-dom", "--virtual-time-budget=5000",
+                                  f"--user-data-dir={self.workspace / f'chrome-{attempt}'}",
+                                  url + "/relationship-check"],
+                                 text=True, capture_output=True, check=True, timeout=60)
+                    break
+                except TimeoutExpired:
+                    if attempt == 1:
+                        raise
+        output = result.stdout.split("<output>", 1)[1].split("</output>", 1)[0]
+        self.assertNotEqual(output, "waiting", result.stderr[-2000:])
+        return loads(output)
 
     def fixture(self):
         data = {
@@ -208,6 +289,20 @@ class MemoryAppTest(unittest.TestCase):
         data["overrides"]["D. Lane"].update(hidden=False, contacted_at="2030-05-11")
         view = rebuild(self.workspace, data, as_of=TODAY)
         self.assertFalse(view["relationships"][0]["followup_due"])
+
+    def test_relationship_editor_refreshes_when_merge_replaces_selected_person(self):
+        data = self.fixture()
+        data["overrides"] = {"D. Lane": {"ptype": "Client"}, "Dana Lane": {"ptype": "Partner"}}
+        atomic_write(self.input, dumps(data))
+        rebuild(self.workspace, data, as_of=TODAY)
+        result = self.relationship_browser("""
+      await choose('D. Lane');
+      const before = overrides.elements.ptype.value;
+      await distinguish('merge');
+      return {before, person: overrides.elements.person.value, role: overrides.elements.ptype.value};
+""")
+        self.assertEqual(result, {"before": "Client", "person": "Dana Lane", "role": "Partner"})
+        self.assertEqual(read_json(self.input)["overrides"], data["overrides"])
 
     def test_first_logged_decision_preserves_handwritten_corrections(self):
         self.fixture()

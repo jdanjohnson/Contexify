@@ -48,6 +48,7 @@ async function edit(action, data, confirmation) {
       body: JSON.stringify({revision: snapshot.revision, action, ...data})
     }));
     render();
+    renderRelationship();
     message(confirmation, "saved");
     return true;
   } catch (error) {
@@ -175,14 +176,13 @@ relationshipForm.addEventListener("submit", async event => {
   event.preventDefault();
   const fields = new FormData(relationshipForm);
   const cadence = fields.get("cadence_days");
-  const updated = await edit("override", {person: fields.get("person"), fields: {
+  await edit("override", {person: fields.get("person"), fields: {
     ptype: fields.get("ptype").trim() || null,
     cadence_days: cadence ? Number(cadence) : null,
     contacted_at: fields.get("contacted_at") || null,
     tags: fields.get("tags").split(",").map(tag => tag.trim()).filter(Boolean),
     hidden: fields.has("hidden"),
   }}, "Relationship saved.");
-  if (updated) renderRelationship();
 });
 fetch("/api/data").then(read).then(data => {
   snapshot = data;
