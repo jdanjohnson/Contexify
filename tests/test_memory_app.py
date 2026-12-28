@@ -304,6 +304,28 @@ const wait = async condition => {
         self.assertEqual(result, {"before": "Client", "person": "Dana Lane", "role": "Partner"})
         self.assertEqual(read_json(self.input)["overrides"], data["overrides"])
 
+    def test_relationship_editor_only_saves_changed_fields_on_merged_contact(self):
+        data = self.fixture()
+        data["overrides"] = {"D. Lane": {"ptype": "Client", "cadence_days": 7, "hidden": True,
+                                       "tags": ["Northside"], "contacted_at": "2030-05-14"}}
+        atomic_write(self.input, dumps(data))
+        rebuild(self.workspace, data, as_of=TODAY)
+        result = self.relationship_browser("""
+      await distinguish('merge');
+      await choose('Dana Lane');
+      const fields = overrides.elements;
+      const inherited = [fields.ptype.value, fields.cadence_days.value, fields.hidden.checked];
+      fields.cadence_days.value = '';
+      overrides.requestSubmit();
+      await wait(() => changes.textContent === 'Relationship saved.');
+      const cleared = fields.cadence_days.value;
+      await distinguish('split');
+      return {inherited, cleared, roleAfterSplit: fields.ptype.value};
+""")
+        self.assertEqual(result, {"inherited": ["Client", "7", True], "cleared": "", "roleAfterSplit": ""})
+        self.assertEqual(read_json(self.input)["overrides"],
+                         {**data["overrides"], "Dana Lane": {"cadence_days": None}})
+
     def test_first_logged_decision_preserves_handwritten_corrections(self):
         self.fixture()
         readable = self.workspace / "corrections.md"

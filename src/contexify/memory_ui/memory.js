@@ -112,11 +112,12 @@ function factCard(stack, fact) {
 function renderRelationship() {
   const fields = relationshipForm.elements;
   const owner = snapshot.overrides[fields.person.value] || {};
-  fields.ptype.value = owner.ptype === undefined ? owner.relationship_type || "" : owner.ptype || "";
-  fields.cadence_days.value = owner.cadence_days ?? "";
-  fields.contacted_at.value = (owner.contacted_at || "").slice(0, 10);
-  fields.tags.value = (owner.tags || []).join(", ");
-  fields.hidden.checked = Boolean(owner.hidden);
+  fields.ptype.defaultValue = fields.ptype.value =
+    owner.ptype === undefined ? owner.relationship_type || "" : owner.ptype || "";
+  fields.cadence_days.defaultValue = fields.cadence_days.value = owner.cadence_days ?? "";
+  fields.contacted_at.defaultValue = fields.contacted_at.value = (owner.contacted_at || "").slice(0, 10);
+  fields.tags.defaultValue = fields.tags.value = (owner.tags || []).join(", ");
+  fields.hidden.defaultChecked = fields.hidden.checked = Boolean(owner.hidden);
 }
 
 function render() {
@@ -174,15 +175,24 @@ relationshipForm.parentElement.addEventListener("toggle", () => {
 });
 relationshipForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const fields = new FormData(relationshipForm);
-  const cadence = fields.get("cadence_days");
-  await edit("override", {person: fields.get("person"), fields: {
-    ptype: fields.get("ptype").trim() || null,
-    cadence_days: cadence ? Number(cadence) : null,
-    contacted_at: fields.get("contacted_at") || null,
-    tags: fields.get("tags").split(",").map(tag => tag.trim()).filter(Boolean),
-    hidden: fields.has("hidden"),
-  }}, "Relationship saved.");
+  const fields = relationshipForm.elements;
+  const changes = {};
+  if (fields.ptype.value.trim() !== fields.ptype.defaultValue) changes.ptype = fields.ptype.value.trim() || null;
+  if (fields.cadence_days.value !== fields.cadence_days.defaultValue) {
+    changes.cadence_days = fields.cadence_days.value ? Number(fields.cadence_days.value) : null;
+  }
+  if (fields.contacted_at.value !== fields.contacted_at.defaultValue) {
+    changes.contacted_at = fields.contacted_at.value || null;
+  }
+  const tags = value => value.split(",").map(tag => tag.trim()).filter(Boolean);
+  const currentTags = tags(fields.tags.value);
+  if (JSON.stringify(currentTags) !== JSON.stringify(tags(fields.tags.defaultValue))) changes.tags = currentTags;
+  if (fields.hidden.checked !== fields.hidden.defaultChecked) changes.hidden = fields.hidden.checked;
+  if (!Object.keys(changes).length) {
+    message("No relationship changes.");
+    return;
+  }
+  await edit("override", {person: fields.person.value, fields: changes}, "Relationship saved.");
 });
 fetch("/api/data").then(read).then(data => {
   snapshot = data;
