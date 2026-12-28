@@ -25,6 +25,13 @@ function show(cards, offset) {
   const details = add(header, "div", "", "metadata");
   if (card.strength !== null) add(details, "span", `Relationship strength: ${card.strength}/100`);
   if (card.last_touch) add(details, "span", "Last contact: " + card.last_touch);
+  if (card.relationship_type) add(details, "span", "Relationship: " + card.relationship_type);
+  if (card.cadence_days) {
+    const row = add(panel, "div", "", "brief-item");
+    add(row, "p", "Follow-up due", "claim-value");
+    add(row, "span", `Owner cadence: every ${card.cadence_days} ${card.cadence_days === 1 ? "day" : "days"}`,
+      "metadata");
+  }
   for (const item of card.items) {
     const row = add(panel, "div", "", "brief-item");
     add(row, "div", item.field, "claim-field");

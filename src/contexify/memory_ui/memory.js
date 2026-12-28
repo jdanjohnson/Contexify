@@ -5,6 +5,7 @@ const filters = document.querySelector("#filters");
 const facts = document.querySelector("#facts");
 const notice = document.querySelector("#notice");
 const identity = document.querySelector("#identity");
+const relationshipForm = document.querySelector("#relationship-form");
 const states = {all: "All facts", guess: "Guess", supported: "Supported",
   confirmed: "Confirmed", conflicted: "Conflicted"};
 let snapshot;
@@ -107,6 +108,16 @@ function factCard(stack, fact) {
   }, "forget");
 }
 
+function renderRelationship() {
+  const fields = relationshipForm.elements;
+  const owner = snapshot.overrides[fields.person.value] || {};
+  fields.ptype.value = owner.ptype === undefined ? owner.relationship_type || "" : owner.ptype || "";
+  fields.cadence_days.value = owner.cadence_days ?? "";
+  fields.contacted_at.value = (owner.contacted_at || "").slice(0, 10);
+  fields.tags.value = (owner.tags || []).join(", ");
+  fields.hidden.checked = Boolean(owner.hidden);
+}
+
 function render() {
   document.querySelector("#count").textContent = `${snapshot.facts.length} facts on file`;
   document.querySelector("#as-of").textContent = "Workspace as of " + snapshot.as_of;
@@ -114,6 +125,14 @@ function render() {
   const people = document.querySelector("#people");
   people.replaceChildren();
   for (const name of snapshot.people) element(people, "option").value = name;
+  relationshipForm.parentElement.hidden = !snapshot.can_edit || !snapshot.people.length;
+  const contacts = relationshipForm.elements.person;
+  const selected = contacts.value;
+  if (Array.from(contacts.options, option => option.value).join("\n") !== snapshot.people.join("\n")) {
+    contacts.replaceChildren();
+    for (const name of snapshot.people) element(contacts, "option", name).value = name;
+  }
+  if (snapshot.people.includes(selected)) contacts.value = selected;
   for (const choice of filters.querySelectorAll("button")) {
     choice.setAttribute("aria-pressed", choice.dataset.filter === filter);
   }
@@ -147,6 +166,23 @@ document.querySelector("#identity-form").addEventListener("submit", async event 
   const updated = await edit(action, {person: fields.get("person"), other: fields.get("other")},
     action === "merge" ? "People merged." : "People kept separate.");
   if (updated) form.reset();
+});
+relationshipForm.elements.person.addEventListener("change", renderRelationship);
+relationshipForm.parentElement.addEventListener("toggle", () => {
+  if (relationshipForm.parentElement.open) renderRelationship();
+});
+relationshipForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const fields = new FormData(relationshipForm);
+  const cadence = fields.get("cadence_days");
+  const updated = await edit("override", {person: fields.get("person"), fields: {
+    ptype: fields.get("ptype").trim() || null,
+    cadence_days: cadence ? Number(cadence) : null,
+    contacted_at: fields.get("contacted_at") || null,
+    tags: fields.get("tags").split(",").map(tag => tag.trim()).filter(Boolean),
+    hidden: fields.has("hidden"),
+  }}, "Relationship saved.");
+  if (updated) renderRelationship();
 });
 fetch("/api/data").then(read).then(data => {
   snapshot = data;

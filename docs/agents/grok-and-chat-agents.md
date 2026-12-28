@@ -7,4 +7,6 @@ A chat bot without filesystem and terminal access can't run the Contexify skills
 3. **Tell the bot how to use it.** “Use this pack as context. Treat owner-confirmed facts as current. Keep guesses tentative, cite source IDs when available, and say when the pack doesn't answer the question.”
 4. **Refresh after corrections.** Correct the fact locally in [Memory Audit](../memory-audit.md) or with the [correction skill](../../agent-assets/skills/correct-forget.md). Rebuild or re-export, review the new pack, and replace the old copy in the chat or start a new thread with the updated one.
 
+Use `Contexify/exports/<agent>/<YYYY-MM-DD>/context.md` to pick a dated pack. When several agents share a Drive backup, preserve each `Contexify/exports/<agent>/` folder rather than uploading their latest packs under the same name.
+
 The pack is a snapshot, not a sync connection. Contexify can't recall data you already shared or automatically make a chat provider forget it.

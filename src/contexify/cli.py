@@ -17,6 +17,7 @@ def main(argv=None):
     subs = parser.add_subparsers(dest="command", required=True)
     init = subs.add_parser("init", help="install starter assets in an agent workspace")
     init.add_argument("path", nargs="?", type=Path, default=Path("Contexify"))
+    init.add_argument("--agent", help="name used in dated export paths")
     importer = subs.add_parser("ingest", help="normalize local notes, mail, or calendar exports")
     importer.add_argument("paths", nargs="+", type=Path)
     importer.add_argument("--output", required=True, type=Path)
@@ -57,7 +58,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
-            result = {"workspace": str(init_workspace(args.path).resolve())}
+            result = {"workspace": str(init_workspace(args.path, args.agent).resolve())}
         elif args.command == "ingest":
             data = ingest(args.paths, fallback=args.observed, tags=args.tag)
             atomic_write(args.output, dumps(data))

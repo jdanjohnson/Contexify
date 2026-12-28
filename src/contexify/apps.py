@@ -36,6 +36,16 @@ def brief_data(view):
         })
         item = {key: row[key] for key in ("field", "value", "kind", "state", "sources")}
         card["items"].append(item)
+    for person, relation in people.items():
+        if relation.get("followup_due") and not overrides.get(person, {}).get("hidden"):
+            card = cards.setdefault(person, {"person": person, "strength": relation["strength"],
+                                            "last_touch": relation["last_touch"], "items": []})
+            card["cadence_days"] = relation["owner"]["cadence_days"]
+    for person, card in cards.items():
+        owner = overrides.get(person, {})
+        role = owner.get("ptype", owner.get("relationship_type"))
+        if role:
+            card["relationship_type"] = role
     for card in cards.values():
         dates = [
             day for item in card["items"]

@@ -7,6 +7,7 @@ import json
 from threading import Lock
 
 from .apps import web_link
+from .corrections import record
 from .memory import fingerprint, normalized, utc
 from .workspace import active_claims, atomic_write, build, dumps, evidence_hash, read_json, write_view
 
@@ -23,6 +24,7 @@ def audit_data(view, can_edit):
         "can_edit": can_edit,
         "people": sorted({row["person"] for row in view["relationships"]}
                          | {r["subject"] for r in active_claims(view) if r["subject"] != "owner"}),
+        "overrides": view.get("overrides", {}),
         "facts": [
             {**row, "id": fact_id(row),
              "source_links": {ref: links[ref] for ref in row["sources"] if web_link(links.get(ref))}}
@@ -40,6 +42,36 @@ def required_text(body, key, limit):
 
 def edit_proposal(data, view, body):
     action = body.get("action")
+    if action == "override":
+        person = required_text(body, "person", 300)
+        if person not in audit_data(view, True)["people"]:
+            raise ValueError("choose a known person")
+        fields = body.get("fields")
+        if not isinstance(fields, dict) or not fields or fields.keys() - {
+            "hidden", "cadence_days", "ptype", "contacted_at", "tags",
+        }:
+            raise ValueError("choose valid relationship settings")
+        overrides = data.setdefault("overrides", {})
+        owner = overrides.setdefault(person, {})
+        for key, value in fields.items():
+            if key == "hidden" and value is not None and type(value) is not bool:
+                raise ValueError("hidden must be true or false")
+            if key == "cadence_days" and value is not None and (type(value) is not int or not 1 <= value <= 3650):
+                raise ValueError("cadence_days must be between 1 and 3650")
+            if key == "ptype" and value is not None:
+                value = required_text(fields, key, 120)
+            if key == "contacted_at" and value is not None:
+                if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+                    raise ValueError("contacted_at must use YYYY-MM-DD")
+            if key == "tags" and value is not None:
+                if not isinstance(value, list) or len(value) > 30:
+                    raise ValueError("tags must be a list of at most 30 labels")
+                value = list(dict.fromkeys(required_text({"tag": tag}, "tag", 80) for tag in value))
+            if key == "ptype":
+                owner.pop("relationship_type", None)
+            # An explicit null also clears a value inherited from a merged alias.
+            owner[key] = value
+        return None
     if action in ("merge", "split"):
         first = required_text(body, "person", 300)
         second = required_text(body, "other", 300)
@@ -181,7 +213,8 @@ def memory_server(workspace, port, proposal_path=None, allowed=()):
                             return
                     updated = build(data, **options)
                     atomic_write(proposal_path, dumps(data))
-                    write_view(workspace, updated)
+                    record(workspace, data, previous, updated, forgotten, explicit=(payload["action"], source_id))
+                    write_view(workspace, updated, purge_archives=payload["action"] == "forget")
                 except (KeyError, TypeError, OSError):
                     self.json(503, {"error": "Could not update the workspace"})
                     return

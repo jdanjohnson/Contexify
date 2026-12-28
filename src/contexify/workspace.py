@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
+from .corrections import record
 from .memory import (Observation, Source, Touch, fingerprint, materialize, normalized, relationships,
                      resolve_identities, utc, visible_sources)
 from .search import Document
@@ -32,6 +33,20 @@ def atomic_write(path, text):
 
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def agent_slug(name):
+    if not isinstance(name, str):
+        raise ValueError("agent name must be text")
+    slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:64].rstrip("-")
+    if not slug:
+        raise ValueError("agent name must contain a letter or number (a–z, 0–9)")
+    return slug
+
+
+def agent_directory(workspace):
+    settings = workspace / ".contexify" / "workspace.json"
+    return agent_slug(read_json(settings).get("agent", "agent")) if settings.exists() else "agent"
 
 
 def evidence_hash(text):
@@ -77,19 +92,26 @@ def documents(view):
         }:
             roles[claim["subject"]].append(claim)
     for row in view["relationships"]:
-        if row["owner"].get("hidden") or not row["count"]:
+        owner = row["owner"]
+        relationship_type = owner.get("ptype", owner.get("relationship_type"))
+        if owner.get("hidden") or not (row["count"] or relationship_type or row.get("followup_due")):
             continue
         role = roles[row["person"]]
         recent = row.get("recent_channels", [])
+        tags = owner.get("tags")
         yield Document(
             f"relationship-current:{row['person']}",
             f"Current relationship status: {row['person']}. " +
+            (f"Owner relationship type: {relationship_type}. " if relationship_type else "") +
+            (f"Owner tags: {', '.join(tags)}. " if isinstance(tags, list)
+             and all(isinstance(tag, str) for tag in tags) and tags else "") +
+            (f"Follow-up due: owner cadence is {owner['cadence_days']} days. " if row.get("followup_due") else "") +
             (claims_markdown(role).strip() + "\n" if role else "") +
             f"Last contact / interaction: {row['last_touch']}. " +
             (f"{row['days_since_touch']} days since last contact. "
              f"{'Cooling: no recent contact. ' if not recent else ''}"
              f"Contact channels in the last 21 days: {', '.join(recent) if recent else 'none'}."
-             if "days_since_touch" in row else ""),
+             if row.get("days_since_touch") is not None else ""),
             tuple(dict.fromkeys([*row.get("recent_sources", row["sources"]),
                                  *(s for claim in role for s in claim["sources"])])),
         )
@@ -154,6 +176,15 @@ def build(data, *, as_of: date, allowed=(), forgotten=()):
     observations = [row for row in observations
                     if (normalized(row.subject), normalized(row.field)) not in blocked]
     claims = materialize(sources, observations, as_of=as_of, allowed=allowed, forgotten=forgotten)
+    for person, owner in overrides.items():
+        if (normalized(person), "relationship type") in blocked:
+            owner.pop("relationship_type", None)
+            owner.pop("ptype", None)
+    for claim in claims:
+        owner = overrides.get(claim["subject"], {})
+        role = owner.get("ptype", owner.get("relationship_type"))
+        if role and normalized(claim["field"]) == "relationship type" and claim["value"] != role:
+            claim["state"] = "superseded"
     claim_sources = {ref for claim in claims if claim["state"] not in {"stale", "superseded"}
                      for ref in claim["sources"]}
     return {
@@ -162,7 +193,12 @@ def build(data, *, as_of: date, allowed=(), forgotten=()):
         "relationships": relationships(sources, touches, as_of=as_of, overrides=overrides,
                                        allowed=allowed, forgotten=forgotten),
         "overrides": overrides,
+        "proposal_overrides": {person: {key: value for key, value in config.items()
+                                        if key not in {"ptype", "relationship_type"} or
+                                        (normalized(aliases.get(person, person)), "relationship type") not in blocked}
+                               for person, config in (data.get("overrides") or {}).items()},
         "identity_aliases": aliases,
+        "forgotten_fields": sorted(data.get("forgotten_fields", ())),
         "evidence": {source.id: evidence_hash(source.text) for source in dated.values()},
         "source_links": {ref: dated[ref].link for ref in claim_sources if dated[ref].link},
         "suppressed_raw": sorted(suppressed),
@@ -181,7 +217,10 @@ def check_freshness(view, sources, *, as_of: date):
     return warnings
 
 
-def write_view(workspace, view):
+def write_view(workspace, view, *, purge_archives=False):
+    day = date.fromisoformat(view["as_of"]).isoformat()
+    exports = workspace / "exports"
+    dated = exports / agent_directory(workspace) / day / "context.md"
     claims = active_claims(view)
     grouped = defaultdict(list)
     for row in claims:
@@ -209,10 +248,18 @@ def write_view(workspace, view):
         + f"Current as of {view['as_of']}.\n\n"
         + "\n\n".join(d.text for d in documents(view)) + "\n"
     )
-    atomic_write(workspace / "exports" / "context.md", pack)
+    if purge_archives:
+        for archive in exports.glob("*/*/context.md"):
+            if (not archive.parent.is_symlink() and not archive.parent.parent.is_symlink()
+                    and re.fullmatch(r"\d{4}-\d{2}-\d{2}", archive.parent.name)):
+                archive.unlink()
+    atomic_write(dated, pack)
+    atomic_write(exports / "context.md", pack)
 
 
 def rebuild(workspace, data, *, as_of: date, allowed=(), forget=None):
+    state = workspace / "artifacts" / "memory.json"
+    previous = read_json(state) if state.exists() else {}
     tombstones = workspace / ".contexify" / "forgotten.json"
     forgotten = set(read_json(tombstones)) if tombstones.exists() else set()
     if forget is not None:
@@ -224,5 +271,7 @@ def rebuild(workspace, data, *, as_of: date, allowed=(), forget=None):
     view = build(data, as_of=as_of, allowed=allowed, forgotten=forgotten)
     if forget is not None:
         atomic_write(tombstones, dumps(sorted(forgotten)))
-    write_view(workspace, view)
+    record(workspace, data, previous, view, forgotten, forgotten_source=forget)
+    write_view(workspace, view, purge_archives=(forget is not None
+              or view["forgotten_fields"] != previous.get("forgotten_fields", [])))
     return view

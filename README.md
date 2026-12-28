@@ -59,6 +59,8 @@ Open the printed local URL. Search for **scheduling preference**, click **Correc
 | **Grok bot, Muse, or another chat-only agent** | Run backfill with Claude Code, Codex, or another local agent. Review `Contexify/exports/context.md`, then paste or upload it to the chat. Follow the [context-pack guide](docs/agents/grok-and-chat-agents.md) to refresh it after corrections. |
 | **OpenClaw, Zo, Cursor, or another tool-enabled agent** | Run `contexify init` in a workspace the agent can read and write. Give it the prompt below, with the CLI available in its terminal. Use its own scheduler if it has one. |
 
+**Backing up several agents to one Drive folder?** Give each workspace a unique name with `contexify init --agent NAME` and back up `Contexify/exports/<agent>/` with its dated subfolders. The local `exports/context.md` still points to the latest build.
+
 **First prompt** (put a few dated Markdown notes in `notes/` first):
 
 > Follow `Contexify/skills/backfill.md` using only the last 90 days of `notes/`. Build the memory, show me open follow-ups and uncertain facts, and tell me where the context pack is. Don't send anything.
@@ -91,7 +93,7 @@ The same loop applies to relationships and working preferences: run the [sync sk
 
 ## See it in action
 
-**Memory Audit** — Review what the agent believes, see its sources, and correct or forget a fact.
+**Memory Audit** — Review what the agent believes, correct or forget a fact, and set relationship types, contact cadence, and visibility. Owner decisions appear in a local correction log.
 
 ![Memory Audit demo showing an inline owner correction and the confirmed result.](docs/assets/memory-edit.gif)
 

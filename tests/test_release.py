@@ -87,6 +87,26 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("File exists", error.getvalue())
         self.assertEqual(target.read_text(), "owner content")
 
+    def test_dated_exports_separate_agents_and_reference_days(self):
+        for name, slug in (("../Northside / Sales", "northside-sales"), ("Follow-up Bot", "follow-up-bot")):
+            workspace = self.root / slug
+            self.cli("init", "--agent", name, workspace)
+            self.cli("init", workspace)
+            self.assertEqual(loads((workspace / ".contexify" / "workspace.json").read_text()), {"agent": slug})
+            for day in (date(2030, 5, 17), date(2030, 5, 18)):
+                rebuild(workspace, {}, as_of=day)
+                dated = workspace / "exports" / slug / day.isoformat() / "context.md"
+                self.assertIn(f"Current as of {day}.", dated.read_text())
+                self.assertEqual(dated.read_bytes(), (workspace / "exports" / "context.md").read_bytes())
+            self.assertIn("Current as of 2030-05-17.",
+                          (workspace / "exports" / slug / "2030-05-17" / "context.md").read_text())
+        invalid = self.root / "invalid"
+        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as exc:
+            self.cli("init", "--agent", "../..", invalid)
+        self.assertEqual(exc.exception.code, 2)
+        self.assertIn("agent name must contain", error.getvalue())
+        self.assertFalse(invalid.exists())
+
     def test_ingest_local_formats_dates_tags_and_attachment_filter(self):
         folder = self.root / "notes"
         folder.mkdir()

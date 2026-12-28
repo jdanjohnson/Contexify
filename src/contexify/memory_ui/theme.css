@@ -64,8 +64,8 @@ p { margin: 5px 0 0; }
 .intro p, #notice, .metadata, #identity p { color: var(--muted); }
 .intro .eyebrow { color: var(--blue); }
 .intro p:not(.eyebrow) { margin-top: 10px; max-width: 54ch; }
-input, textarea, button { font: inherit; }
-input, textarea {
+input, textarea, select, button { font: inherit; }
+input, textarea, select {
   width: 100%; padding: 10px 13px; background: var(--field); color: var(--ink);
   border: 1px solid var(--line); border-radius: 10px;
 }
@@ -87,7 +87,9 @@ h2 {
   margin: 0 4px 7px; color: var(--muted); font-size: 12px; font-weight: 650;
   letter-spacing: .06em; text-transform: uppercase;
 }
-.stack, #identity { background: var(--surface); border: 1px solid var(--line); border-radius: 17px; }
+.stack, #identity, #relationship-settings {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 17px;
+}
 article { min-width: 0; padding: 14px 17px; overflow-wrap: anywhere; }
 article + article { border-top: 1px solid var(--line); }
 .claim-field { color: var(--muted); font-size: 13px; }
@@ -117,10 +119,12 @@ a { color: var(--blue); }
 .primary:hover { background: var(--button-hover); }
 .edit, .forget-check { margin-top: 10px; }
 textarea { min-height: 66px; resize: vertical; }
-#identity { padding: 12px 15px; margin: 6px 0 15px; }
-#identity summary { cursor: pointer; }
+#identity, #relationship-settings { padding: 12px 15px; margin: 6px 0 15px; }
+#identity summary, #relationship-settings summary { cursor: pointer; }
 .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
 .names label { font-size: 13px; }
 .names input { margin-top: 4px; }
+.names select { display: block; margin-top: 4px; }
+.names input[type="checkbox"] { width: auto; }
 #as-of { margin: 12px 4px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

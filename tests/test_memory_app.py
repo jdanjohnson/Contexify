@@ -8,6 +8,7 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from contexify.apps import brief_data
 from contexify.demo import demo
 from contexify.memory import Source
 from contexify.memory_app import memory_server
@@ -166,3 +167,85 @@ class MemoryAppTest(unittest.TestCase):
             self.assertEqual(read_json(wrong), {"sources": []})
         self.assertEqual(self.input.read_bytes(), original)
         self.assertEqual(self.pack.read_bytes(), pack)
+
+    def test_override_cadence_on_boundary_persists_and_hides_without_touches(self):
+        self.fixture()
+        state_file = self.workspace / "artifacts" / "memory.json"
+        fields = {"ptype": "Client", "cadence_days": 7, "contacted_at": "2030-05-10",
+                  "tags": ["Northside", "Northside"], "hidden": False}
+        with self.server() as url:
+            state = loads(self.get(url))
+            self.assertEqual(state["overrides"], {})
+            original = self.input.read_bytes()
+            for invalid in ({"cadence_days": True}, {"contacted_at": "2030-02-30"}, {"tags": [False]}):
+                with self.assertRaises(HTTPError) as error:
+                    self.post(url, state, "override", person="D. Lane", fields=invalid)
+                self.assertEqual(error.exception.code, 400)
+            with self.assertRaises(HTTPError) as error:
+                self.post(url, state, "override", person="D. Lane", fields=fields, origin="https://example.invalid")
+            self.assertEqual(error.exception.code, 403)
+            self.assertEqual(self.input.read_bytes(), original)
+            updated = self.post(url, state, "override", person="D. Lane", fields=fields)
+            self.assertEqual(updated["overrides"]["D. Lane"], {**fields, "tags": ["Northside"]})
+            relation = read_json(state_file)["relationships"][0]
+            self.assertEqual((relation["count"], relation["days_since_touch"], relation["followup_due"]), (0, 7, True))
+            card = next(row for row in brief_data(read_json(state_file))["cards"] if row["person"] == "D. Lane")
+            self.assertEqual((card["items"], card["cadence_days"], card["relationship_type"]), ([], 7, "Client"))
+            self.assertIn("Follow-up due: owner cadence is 7 days.", self.pack.read_text())
+            self.assertIn("Owner relationship type: Client.", self.pack.read_text())
+            dated = self.workspace / "exports" / "agent" / "2030-05-17" / "context.md"
+            self.assertEqual(dated.read_bytes(), self.pack.read_bytes())
+            with self.assertRaises(HTTPError) as stale:
+                self.post(url, state, "override", person="D. Lane", fields={"hidden": True})
+            self.assertEqual(stale.exception.code, 409)
+            self.post(url, updated, "override", person="D. Lane", fields={"hidden": True})
+        data = read_json(self.input)
+        view = rebuild(self.workspace, data, as_of=TODAY)
+        self.assertEqual(view["overrides"]["D. Lane"], {**fields, "tags": ["Northside"], "hidden": True})
+        self.assertEqual([card["person"] for card in brief_data(view)["cards"]], ["Dana Lane"])
+        self.assertNotIn("Current relationship status: D. Lane", self.pack.read_text())
+        self.assertNotIn("Client", self.pack.read_text())
+        data["overrides"]["D. Lane"].update(hidden=False, contacted_at="2030-05-11")
+        view = rebuild(self.workspace, data, as_of=TODAY)
+        self.assertFalse(view["relationships"][0]["followup_due"])
+
+    def test_corrections_append_and_forget_revokes_values_from_local_history(self):
+        data = self.fixture()
+        ledger = self.workspace / "corrections.jsonl"
+        readable = self.workspace / "corrections.md"
+        values = self.workspace / ".contexify" / "correction-values.json"
+        rebuild(self.workspace, data, as_of=date(2030, 5, 18))
+        archive = self.workspace / "exports" / "agent" / "2030-05-18" / "context.md"
+        self.assertIn("Tea", archive.read_text())
+        self.assertFalse(ledger.exists())
+        with self.server() as url:
+            current = loads(self.get(url))
+            prefix = b""
+            for action, args in (
+                ("confirm", {"id": self.fact(current, "drink")["id"]}),
+                ("correct", {"id": self.fact(current, "drink")["id"], "value": "Water"}),
+                ("merge", {"person": "D. Lane", "other": "Dana Lane"}),
+                ("split", {"person": "D. Lane", "other": "Dana Lane"}),
+                ("override", {"person": "Dana Lane", "fields": {"ptype": "Client"}}),
+            ):
+                current = self.post(url, current, action, **args)
+                updated = ledger.read_bytes()
+                self.assertTrue(updated.startswith(prefix))
+                self.assertEqual(loads(updated[len(prefix):])["action"], action)
+                prefix = updated
+            self.assertIn('"Tea" → "Water"', readable.read_text())
+            self.assertIn('{"ptype": "Client"}', readable.read_text())
+            self.post(url, current, "forget", id=self.fact(current, "drink")["id"])
+        self.assertTrue(ledger.read_bytes().startswith(prefix))
+        forget = loads(ledger.read_bytes()[len(prefix):])
+        self.assertEqual((forget["action"], forget["target"], forget["source"]),
+                         ("forget", {"subject": "Dana Lane", "field": "drink"}, "memory-audit"))
+        self.assertTrue(forget["timestamp"].endswith("+00:00"))
+        for path in (ledger, readable, values, self.pack):
+            self.assertNotIn("Tea", path.read_text(), path.name)
+            self.assertNotIn("Water", path.read_text(), path.name)
+        self.assertFalse((self.workspace / "exports" / "agent" / "2030-05-17" / "context.md").exists())
+        self.assertNotIn("Water", archive.read_text())
+        unchanged = ledger.read_bytes()
+        rebuild(self.workspace, read_json(self.input), as_of=date(2030, 5, 18))
+        self.assertEqual(ledger.read_bytes(), unchanged)

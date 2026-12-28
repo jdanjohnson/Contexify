@@ -2,6 +2,8 @@
 
 1. [Install Contexify](../../README.md#60-second-quickstart) and install and sign in to Claude Code. Make sure `contexify` is on the PATH Claude Code will inherit.
 2. From your project root, run `contexify init`. Open Claude Code from that same directory.
+
+For shared Drive backups, initialize with a distinct name (e.g. `contexify init --agent claude-sales`) and back up `Contexify/exports/claude-sales/` with its dated subfolders, not the standalone `Contexify/exports/context.md`.
 3. Give Claude a small source to start with: “Follow `Contexify/skills/backfill.md` using just the last 90 days of `notes/`. Build memory and show me the open follow-ups and the export path. Don't send anything.”
 
 Add this to the project's [`CLAUDE.md`](https://code.claude.com/docs/en/memory); keep any existing instructions:

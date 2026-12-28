@@ -48,13 +48,17 @@ For example, `open-follow-ups.md` stores “Guess: Dana at Northside Dental migh
 
 ### Let the owner correct or forget in chat
 
-When the owner confirms or corrects a claim, write the decision in `corrections.md` and refresh the affected artifacts. If the owner asks to forget, remove the forgotten material from Contexify-managed files, managed exports, and any index. Recheck claims that shared the same evidence. Keep only the minimum reference needed to honor the exclusion on later runs, not the forgotten text. This doesn't delete the original source or copies the owner has already shared.
+Record owner confirmations, corrections, field/source exclusions, identity merges/splits, and changed relationship overrides in append-only `corrections.jsonl` with timestamp, target and provenance. Keep before/after values in local `.contexify/correction-values.json` and render them in `corrections.md`; this allows forgetting to remove values without rewriting the ledger. Forget entries store references only. Do not share the log or its values with a context pack.
+
+The owner can set a relationship type (`ptype`), visibility (`hidden`), contact cadence in days, last contacted date, and tags. A visible relationship is due once its cadence has elapsed since the latest eligible touch or owner-recorded contact; without either date there is no reminder. Cadence does not change the underlying interaction score or mark any task completed.
+
+If the owner asks to forget, remove the forgotten material from current artifacts, recall, and local dated context packs. Invalidate previous engine-managed dated packs and write a clean pack for the current reference date. Recheck claims that shared the same evidence. This doesn't delete originals or copies already exported, shared or backed up.
 
 **Done when:** The owner's correction replaces Friday with Monday and specifies two locations. A fresh chat uses the corrected follow-up. A forgotten detail stays out of managed files, recall, and new exports even after another backfill on the unchanged source.
 
 ### Export a context pack the owner can review
 
-Write an export skill that saves `exports/context.md`, or a Markdown pack for a topic or time window the owner asks for. Include allowed claims, their states, and allowed sources, not the full workspace. Backfill produces the first pack; the owner can refresh it after a correction. The agent never sends it. The owner can hand it to any agent, including one with no access to the original workspace.
+Write the current Markdown pack to both `exports/context.md` and `exports/<agent>/<YYYY-MM-DD>/context.md` (reference date of the build). `contexify init --agent NAME` stores the sanitized agent slug in `.contexify/workspace.json`; workspaces without settings use `agent`. Use distinct slugs for shared backups and preserve the `exports/<agent>/` folder. Include allowed claims, their states, and allowed sources, not the full workspace. The agent never sends it.
 
 Follow the owner's sharing rules in answers, briefs, and exports. Exclude forgotten material and claims that would expose private evidence through the text, source link, excerpt, or inference. Don't include credentials. The agent uses its own permissions: instructions are not access controls. Keep anything the agent must not see out of its readable scope.
 
