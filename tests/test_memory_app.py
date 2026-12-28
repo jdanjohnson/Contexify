@@ -343,6 +343,23 @@ const wait = async condition => {
         self.assertEqual(updated.count("Handwritten decision."), 1)
         self.assertNotIn("Water", updated)
 
+    def test_forget_replaces_unmarked_generated_correction_history(self):
+        self.fixture()
+        readable = self.workspace / "corrections.md"
+        with self.server() as url:
+            state = loads(self.get(url))
+            state = self.post(url, state, "correct", id=self.fact(state, "drink")["id"], value="Water")
+            generated = readable.read_text()
+            self.assertIn('"Tea" → "Water"', generated)
+            legacy = generated[generated.index("# Owner corrections"):]
+            readable.write_text(legacy)
+            self.post(url, state, "forget", id=self.fact(state, "drink")["id"])
+        updated = readable.read_text()
+        self.assertNotIn("Tea", updated)
+        self.assertNotIn("Water", updated)
+        self.assertEqual(updated.count("# Owner corrections"), 1)
+        self.assertIn("**forget**", updated)
+
     def test_corrections_append_and_forget_revokes_values_from_local_history(self):
         data = self.fixture()
         ledger = self.workspace / "corrections.jsonl"

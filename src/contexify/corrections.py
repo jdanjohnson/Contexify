@@ -97,10 +97,13 @@ def record(workspace, data, previous, view, forgotten, forgotten_source=None, ex
             ledger.writelines(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in additions)
     readable = workspace / "corrections.md"
     marker = "<!-- contexify: generated correction history -->\n"
+    header = "# Owner corrections\n\nLocal audit history. Do not include this file in context packs.\n\n"
     prefix = readable.read_text(encoding="utf-8").split(marker, 1)[0] if readable.exists() else ""
+    if history and prefix.startswith(f"{header}- {history[0]['timestamp']} · "):
+        prefix = ""
     if prefix and not prefix.endswith("\n\n"):
         prefix += "\n" if prefix.endswith("\n") else "\n\n"
-    lines = ["# Owner corrections", "", "Local audit history. Do not include this file in context packs.", ""]
+    lines = []
     for row in history + additions:
         target = json.dumps(row["target"], ensure_ascii=False)
         lines.append(f"- {row['timestamp']} · **{row['action']}** · {target} · source: {row['source']}")
@@ -108,4 +111,4 @@ def record(workspace, data, previous, view, forgotten, forgotten_source=None, ex
             pair = values[row["id"]]
             lines.append(f"    {json.dumps(pair['old'], ensure_ascii=False)} → "
                          f"{json.dumps(pair['new'], ensure_ascii=False)}")
-    atomic_write(readable, prefix + marker + "\n".join(lines) + "\n")
+    atomic_write(readable, prefix + marker + header + "\n".join(lines) + "\n")
