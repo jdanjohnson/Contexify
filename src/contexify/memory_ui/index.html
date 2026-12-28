@@ -40,6 +40,21 @@
         </div>
       </form>
     </details>
+    <details id="relationship-settings" hidden>
+      <summary>Relationship overrides</summary>
+      <form id="relationship-form">
+        <p>Set how this person appears in relationship recall and Morning Brief.</p>
+        <div class="names">
+          <label>Person<select name="person" required></select></label>
+          <label>Relationship type<input name="ptype" maxlength="120" placeholder="e.g. Client"></label>
+          <label>Cadence (days)<input name="cadence_days" type="number" min="1" max="3650"></label>
+          <label>Last contacted<input name="contacted_at" type="date"></label>
+          <label>Tags (comma-separated)<input name="tags"></label>
+          <label class="check"><input name="hidden" type="checkbox"> Hide from relationship recall and Morning Brief</label>
+        </div>
+        <div class="actions"><button type="submit" class="primary">Save relationship</button></div>
+      </form>
+    </details>
     <p id="as-of"></p>
   </main>
 </body>

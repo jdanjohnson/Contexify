@@ -87,6 +87,49 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("File exists", error.getvalue())
         self.assertEqual(target.read_text(), "owner content")
 
+    def test_dated_exports_separate_agents_and_reference_days(self):
+        for name, slug in (("../Northside / Sales", "northside-sales"), ("Follow-up Bot", "follow-up-bot")):
+            workspace = self.root / slug
+            self.cli("init", "--agent", name, workspace)
+            self.cli("init", workspace)
+            self.assertEqual(loads((workspace / ".contexify" / "workspace.json").read_text()), {"agent": slug})
+            for day in (date(2030, 5, 17), date(2030, 5, 18)):
+                rebuild(workspace, {}, as_of=day)
+                dated = workspace / "exports" / slug / day.isoformat() / "context.md"
+                self.assertIn(f"Current as of {day}.", dated.read_text())
+                self.assertEqual(dated.read_bytes(), (workspace / "exports" / "context.md").read_bytes())
+            self.assertIn("Current as of 2030-05-17.",
+                          (workspace / "exports" / slug / "2030-05-17" / "context.md").read_text())
+        invalid = self.root / "invalid"
+        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as exc:
+            self.cli("init", "--agent", "../..", invalid)
+        self.assertEqual(exc.exception.code, 2)
+        self.assertIn("agent name must contain", error.getvalue())
+        self.assertFalse(invalid.exists())
+
+    def test_narrowing_allowed_tags_invalidates_older_dated_exports(self):
+        proposals = {
+            "sources": [{"id": "internal", "text": "Fictional internal detail", "kind": "email",
+                         "observed": "2030-05-17", "tags": ["internal"]}],
+            "observations": [{"subject": "Dana", "field": "project", "value": "Fictional internal detail",
+                              "source": "internal"}],
+        }
+        first = date(2030, 5, 17)
+        second = date(2030, 5, 18)
+        third = date(2030, 5, 19)
+        packs = self.root / "exports" / "agent"
+        rebuild(self.root, proposals, as_of=first, allowed=["internal"])
+        rebuild(self.root, {}, as_of=second, allowed=["internal", "extra"])
+        old = packs / first.isoformat() / "context.md"
+        self.assertIn("Fictional internal detail", old.read_text())
+        rebuild(self.root, {}, as_of=third, allowed=["extra"])
+        self.assertFalse(old.exists())
+        self.assertFalse((packs / second.isoformat() / "context.md").exists())
+        latest = self.root / "exports" / "context.md"
+        clean = packs / third.isoformat() / "context.md"
+        self.assertEqual(latest.read_bytes(), clean.read_bytes())
+        self.assertNotIn("Fictional internal detail", clean.read_text())
+
     def test_ingest_local_formats_dates_tags_and_attachment_filter(self):
         folder = self.root / "notes"
         folder.mkdir()

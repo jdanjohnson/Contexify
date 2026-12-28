@@ -135,6 +135,7 @@ def resolve_identities(sources, observations, touches, *, as_of, overrides=None,
         owner[canonical(name)].update(values)
     blocked = {(normalized(canonical(subject)), normalized(field)) for subject, field in forgotten_fields}
     names = {obs.subject for obs in observations if obs.kind != "identity"}
+    names.update(overrides or {})
     names.update(name for obs in records for name in (obs.subject, obs.value))
     aliases = {name: canonical(name) for name in names if name != canonical(name)}
     return corrected, [replace(touch, person=canonical(touch.person),
@@ -253,20 +254,32 @@ def relationships(sources, touches, *, as_of: date, overrides=None, allowed=(), 
     overrides = overrides or {}
     for person in grouped.keys() | overrides.keys():
         items = grouped.get(person, ())
+        owner = overrides.get(person, {})
         strength = score(items, as_of)
         history = score([(day, t) for day, t in items if day <= earlier], earlier)
         recent = [(day, t) for day, t in items if (as_of - day).days <= 21]
         last = max((day for day, _ in items), default=None)
+        contacted = owner.get("contacted_at")
+        try:
+            contacted = utc(contacted).date() if isinstance(contacted, str) else None
+        except ValueError:
+            contacted = None
+        if contacted and contacted <= as_of and (last is None or contacted > last):
+            last = contacted
+        cadence = owner.get("cadence_days")
+        days_since = (as_of - last).days if last else None
+        overdue = type(cadence) is int and cadence > 0 and days_since is not None and days_since >= cadence
         result.append({
             "person": person, "strength": strength, "trend_90d": strength - history,
             "last_touch": last.isoformat() if last else None,
-            "days_since_touch": (as_of - last).days if last else None,
+            "days_since_touch": days_since,
+            "followup_due": overdue and not owner.get("hidden", False),
             "recent_channels": sorted({t.channel for _, t in recent}),
             "recent_sources": sorted({t.source for _, t in recent} |
                                      {t.source for day, t in items if day == last}),
             "count": len(items), "channels": dict(sorted(Counter(t.channel for _, t in items).items())),
             "co_attendees": sorted({other for _, t in items for other in t.others if other != person}),
             "sources": sorted(t.source for _, t in items),
-            "owner": overrides.get(person, {}),
+            "owner": owner,
         })
     return sorted(result, key=lambda row: (-row["strength"], row["person"]))
