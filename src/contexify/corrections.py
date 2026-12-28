@@ -95,6 +95,11 @@ def record(workspace, data, previous, view, forgotten, forgotten_source=None, ex
     if additions:
         with path.open("a", encoding="utf-8") as ledger:
             ledger.writelines(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in additions)
+    readable = workspace / "corrections.md"
+    marker = "<!-- contexify: generated correction history -->\n"
+    prefix = readable.read_text(encoding="utf-8").split(marker, 1)[0] if readable.exists() else ""
+    if prefix and not prefix.endswith("\n\n"):
+        prefix += "\n" if prefix.endswith("\n") else "\n\n"
     lines = ["# Owner corrections", "", "Local audit history. Do not include this file in context packs.", ""]
     for row in history + additions:
         target = json.dumps(row["target"], ensure_ascii=False)
@@ -103,4 +108,4 @@ def record(workspace, data, previous, view, forgotten, forgotten_source=None, ex
             pair = values[row["id"]]
             lines.append(f"    {json.dumps(pair['old'], ensure_ascii=False)} → "
                          f"{json.dumps(pair['new'], ensure_ascii=False)}")
-    atomic_write(workspace / "corrections.md", "\n".join(lines) + "\n")
+    atomic_write(readable, prefix + marker + "\n".join(lines) + "\n")

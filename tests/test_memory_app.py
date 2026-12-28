@@ -209,6 +209,23 @@ class MemoryAppTest(unittest.TestCase):
         view = rebuild(self.workspace, data, as_of=TODAY)
         self.assertFalse(view["relationships"][0]["followup_due"])
 
+    def test_first_logged_decision_preserves_handwritten_corrections(self):
+        self.fixture()
+        readable = self.workspace / "corrections.md"
+        original = "# Owner corrections\n\n- Handwritten decision.\n"
+        readable.write_text(original)
+        with self.server() as url:
+            state = loads(self.get(url))
+            state = self.post(url, state, "correct", id=self.fact(state, "drink")["id"], value="Water")
+            first = readable.read_text()
+            self.assertTrue(first.startswith(original))
+            self.assertIn('"Tea" → "Water"', first)
+            self.post(url, state, "forget", id=self.fact(state, "drink")["id"])
+        updated = readable.read_text()
+        self.assertTrue(updated.startswith(original))
+        self.assertEqual(updated.count("Handwritten decision."), 1)
+        self.assertNotIn("Water", updated)
+
     def test_corrections_append_and_forget_revokes_values_from_local_history(self):
         data = self.fixture()
         ledger = self.workspace / "corrections.jsonl"
