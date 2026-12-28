@@ -42,13 +42,20 @@ async function edit(action, data, confirmation) {
   if (saving) return false;
   saving = true;
   try {
-    snapshot = await read(await fetch("/api/edit", {
+    const updated = await read(await fetch("/api/edit", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({revision: snapshot.revision, action, ...data})
     }));
+    const contact = relationshipForm.elements.person;
+    const previousPerson = contact.value;
+    const previousOverrides = snapshot.overrides[previousPerson];
+    snapshot = updated;
     render();
-    renderRelationship();
+    if (contact.value !== previousPerson ||
+        JSON.stringify(snapshot.overrides[contact.value]) !== JSON.stringify(previousOverrides)) {
+      renderRelationship();
+    }
     message(confirmation, "saved");
     return true;
   } catch (error) {

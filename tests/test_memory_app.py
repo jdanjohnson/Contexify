@@ -89,8 +89,11 @@ const wait = async condition => {
   const identity = doc.querySelector('#identity-form');
   const changes = doc.querySelector('#notice');
   const choose = async name => {
-    if (!settings.open) settings.querySelector('summary').click();
-    await wait(() => settings.open);
+    if (!settings.open) {
+      const opened = new Promise(resolve => settings.addEventListener('toggle', resolve, {once: true}));
+      settings.querySelector('summary').click();
+      await opened;
+    }
     overrides.elements.person.value = name;
     overrides.elements.person.dispatchEvent(new Event('change'));
   };
@@ -325,6 +328,25 @@ const wait = async condition => {
         self.assertEqual(result, {"inherited": ["Client", "7", True], "cleared": "", "roleAfterSplit": ""})
         self.assertEqual(read_json(self.input)["overrides"],
                          {**data["overrides"], "Dana Lane": {"cadence_days": None}})
+
+    def test_fact_save_keeps_unsaved_relationship_changes(self):
+        self.fixture()
+        result = self.relationship_browser("""
+      await choose('Dana Lane');
+      const fields = overrides.elements;
+      fields.ptype.value = 'Client';
+      const fact = Array.from(doc.querySelectorAll('article')).find(row =>
+        row.querySelector('.claim-field').textContent === 'drink');
+      Array.from(fact.querySelectorAll('button')).find(button => button.textContent === 'Correct').click();
+      fact.querySelector('textarea').value = 'Water';
+      fact.querySelector('form').requestSubmit();
+      await wait(() => changes.textContent === 'Correction saved.');
+      return {person: fields.person.value, draft: fields.ptype.value};
+""")
+        self.assertEqual(result, {"person": "Dana Lane", "draft": "Client"})
+        data = read_json(self.input)
+        self.assertEqual(data["observations"][-1]["value"], "Water")
+        self.assertNotIn("overrides", data)
 
     def test_first_logged_decision_preserves_handwritten_corrections(self):
         self.fixture()
