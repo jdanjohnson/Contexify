@@ -107,6 +107,29 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("agent name must contain", error.getvalue())
         self.assertFalse(invalid.exists())
 
+    def test_narrowing_allowed_tags_invalidates_older_dated_exports(self):
+        proposals = {
+            "sources": [{"id": "internal", "text": "Fictional internal detail", "kind": "email",
+                         "observed": "2030-05-17", "tags": ["internal"]}],
+            "observations": [{"subject": "Dana", "field": "project", "value": "Fictional internal detail",
+                              "source": "internal"}],
+        }
+        first = date(2030, 5, 17)
+        second = date(2030, 5, 18)
+        third = date(2030, 5, 19)
+        packs = self.root / "exports" / "agent"
+        rebuild(self.root, proposals, as_of=first, allowed=["internal"])
+        rebuild(self.root, {}, as_of=second, allowed=["internal", "extra"])
+        old = packs / first.isoformat() / "context.md"
+        self.assertIn("Fictional internal detail", old.read_text())
+        rebuild(self.root, {}, as_of=third, allowed=["extra"])
+        self.assertFalse(old.exists())
+        self.assertFalse((packs / second.isoformat() / "context.md").exists())
+        latest = self.root / "exports" / "context.md"
+        clean = packs / third.isoformat() / "context.md"
+        self.assertEqual(latest.read_bytes(), clean.read_bytes())
+        self.assertNotIn("Fictional internal detail", clean.read_text())
+
     def test_ingest_local_formats_dates_tags_and_attachment_filter(self):
         folder = self.root / "notes"
         folder.mkdir()

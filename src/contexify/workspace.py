@@ -161,6 +161,7 @@ def raw_evidence_documents(view, sources, *, allowed=(), forgotten=()):
 
 
 def build(data, *, as_of: date, allowed=(), forgotten=()):
+    allowed = sorted(set(allowed))
     sources = [Source(**row) for row in data.get("sources", [])]
     observations = [Observation(**row) for row in data.get("observations", [])]
     touches = [Touch(**row) for row in data.get("touches", [])]
@@ -189,6 +190,7 @@ def build(data, *, as_of: date, allowed=(), forgotten=()):
                      for ref in claim["sources"]}
     return {
         "as_of": as_of.isoformat(),
+        "allowed_tags": allowed,
         "claims": claims,
         "relationships": relationships(sources, touches, as_of=as_of, overrides=overrides,
                                        allowed=allowed, forgotten=forgotten),
@@ -221,6 +223,13 @@ def write_view(workspace, view, *, purge_archives=False):
     day = date.fromisoformat(view["as_of"]).isoformat()
     exports = workspace / "exports"
     dated = exports / agent_directory(workspace) / day / "context.md"
+    state = workspace / "artifacts" / "memory.json"
+    previous_scope = read_json(state).get("allowed_tags") if state.exists() else None
+    if purge_archives or previous_scope is None or set(previous_scope).difference(view["allowed_tags"]):
+        for archive in exports.glob("*/*/context.md"):
+            if (not archive.parent.is_symlink() and not archive.parent.parent.is_symlink()
+                    and re.fullmatch(r"\d{4}-\d{2}-\d{2}", archive.parent.name)):
+                archive.unlink()
     claims = active_claims(view)
     grouped = defaultdict(list)
     for row in claims:
@@ -234,7 +243,6 @@ def write_view(workspace, view, *, purge_archives=False):
     followups = [r for r in claims if r["kind"] in {"followup", "request", "commitment"}
                  and r.get("status") not in {"completed", "cancelled"}]
     artifacts = workspace / "artifacts"
-    atomic_write(artifacts / "memory.json", dumps(view))
     atomic_write(artifacts / "relationship-map.json", dumps(view["relationships"]))
     atomic_write(artifacts / "dossiers.md", "# Dossiers\n" + dossier)
     atomic_write(artifacts / "open-follow-ups.md", "# Open follow-ups\n\n" + claims_markdown(followups))
@@ -248,13 +256,9 @@ def write_view(workspace, view, *, purge_archives=False):
         + f"Current as of {view['as_of']}.\n\n"
         + "\n\n".join(d.text for d in documents(view)) + "\n"
     )
-    if purge_archives:
-        for archive in exports.glob("*/*/context.md"):
-            if (not archive.parent.is_symlink() and not archive.parent.parent.is_symlink()
-                    and re.fullmatch(r"\d{4}-\d{2}-\d{2}", archive.parent.name)):
-                archive.unlink()
     atomic_write(dated, pack)
     atomic_write(exports / "context.md", pack)
+    atomic_write(state, dumps(view))
 
 
 def rebuild(workspace, data, *, as_of: date, allowed=(), forget=None):
